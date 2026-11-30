@@ -14,7 +14,7 @@
 
 | Script | Delegates to | Notes |
 |--------|--------------|-------|
-| `build.sh` | `lake clean`/`lake build`/`lake exe lean_niche`, `lean` | Multi-target (`clean\|build\|test\|docs\|analyze\|perf\|verify\|lean\|all`); shell-level orchestration only |
+| `build.sh` | `lake clean`, `lake update`, `lake build`, `lake exe lean_niche`, `lean` | Multi-target (`clean\|update\|build\|test\|docs\|analyze\|perf\|verify\|lean\|all`); shell-level orchestration only |
 | `test.sh` | `lake build`, `lean` | Lean-only suite; Python tests run via pytest, not this script |
 | `analyze.sh` | inline `find`/`wc`/`grep`/`lean` reporting | Metrics/reporting; no src module yet |
 | `docs.sh` | `find` and `wc` source inventory | Writes `outputs/documentation/code_metrics.md` |
@@ -23,15 +23,17 @@
 
 ## Gotchas
 
+- Follow the [deployment guide](../docs/deployment.md) for pinned setup.
 - `verify_setup.py` bootstraps `sys.path` to the repo root before importing
   `src.python.utils.setup_verifier`; run it as
-  `uv run python scripts/verify_setup.py`.
+  `uv run --no-sync --python 3.13 python scripts/verify_setup.py`.
 - `toml` is NOT a project dependency: `SetupVerifier` treats it as optional
   and skips the `lakefile.toml` syntax check when absent.
-- `uv run pytest -q` fails at collection (`No module named 'src.python'`);
-  the documented test command is `uv run python -m pytest src/tests/python/`
+- Run the Python suite from the repository root with
+  `uv run --no-sync --python 3.13 python -m pytest src/tests/python/`
   (`python -m` puts the repo root on `sys.path`).
-- `make test` runs the Lean-only `test.sh`; it does not run the Python suite.
+- `make test` runs the default `test.sh all` Lean checks, including
+  `lake update` in the dependency check.
 - `examples/statistical_analysis_example.py` imports
   `scripts.verify_lean_proofs` directly (legacy private script import).
 - Keep the directory free of `__pycache__/` and `.DS_Store` (gitignored).
