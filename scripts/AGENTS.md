@@ -25,8 +25,9 @@
 
 - Follow the [deployment guide](../docs/deployment.md) for pinned setup.
 - `verify_setup.py` bootstraps `sys.path` to the repo root before importing
-  `src.python.utils.setup_verifier`; run it as
-  `uv run --no-sync --python 3.13 python scripts/verify_setup.py`.
+  `src.python.utils.setup_verifier`. After `lake --wfail build`, run it as
+  `lake env uv run --no-sync --python 3.13 python scripts/verify_setup.py`.
+  See [the diagnostic notes](README.md) for the legacy proof files it also checks.
 - `toml` is NOT a project dependency: `SetupVerifier` treats it as optional
   and skips the `lakefile.toml` syntax check when absent.
 - Run the Python suite from the repository root with
