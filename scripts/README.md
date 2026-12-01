@@ -12,7 +12,7 @@ Lake/Lean toolchain. Testable logic lives in `src/` (contract in AGENTS.md).
 | `test.sh` | Lean compilation, import, integration, and dependency checks | `lake build`, `lake exe lean_niche`, `lean`, `lake update` | `./scripts/test.sh [mode]` |
 | `analyze.sh` | Code metrics: structure, theorems, dependencies, complexity, documentation coverage, recommendations | inline `find`/`wc`/`grep`/`lean` reporting | `./scripts/analyze.sh [structure\|theorems\|dependencies\|complexity\|documentation\|recommendations\|lean\|all]` |
 | `docs.sh` | Local source-file and line counts in `outputs/documentation/code_metrics.md` | `find` and `wc` | `./scripts/docs.sh` |
-| `verify_setup.py` | Environment/setup verification: structure, config files, Lean compilation + imports, Python/LaTeX sources, scripts | `src/python/utils/setup_verifier.py` (`SetupVerifier`) | `uv run --no-sync --python 3.13 python scripts/verify_setup.py` |
+| `verify_setup.py` | Environment/setup verification: structure, config files, Lean compilation + imports, Python/LaTeX sources, scripts | `src/python/utils/setup_verifier.py` (`SetupVerifier`) | `lake env uv run --no-sync --python 3.13 python scripts/verify_setup.py` |
 | `verify_lean_proofs.py` | Per-file Lean proof verification → JSON report | `lean` compiler (verification logic currently inline — see AGENTS.md) | `python scripts/verify_lean_proofs.py <lean_file> <output_prefix>` |
 
 Follow the [deployment guide](../docs/deployment.md) to prepare the pinned Lean
@@ -22,6 +22,13 @@ repository root:
 ```sh
 uv run --no-sync --python 3.13 python -m pytest src/tests/python/
 ```
+
+Run the optional setup diagnostic after `lake --wfail build`. The `lake env`
+prefix lets its compiler subprocesses resolve the built library. It also checks
+legacy proof files outside the default targets. With the pinned Lean release,
+`DynamicalSystems.lean`, `Lyapunov.lean`, and `Visualization.lean` currently
+produce compilation errors, so the diagnostic exits with status 1. The
+[deployment guide](../docs/deployment.md) lists the project’s acceptance checks.
 
 `test.sh` accepts `unit`, `integration`, `performance`, `coverage`,
 `dependencies`, `lean`, and `all`. Both `build.sh` and `test.sh` default to
