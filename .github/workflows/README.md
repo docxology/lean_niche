@@ -1,10 +1,13 @@
-# .github/workflows/ — CI Workflows
+# LeanNiche workflow definitions
 
-GitHub Actions workflows for the LeanNiche repository.
+[`ci.yml`](ci.yml) defines the full Lean and Python CI job.
+[`lean-verification.yml`](lean-verification.yml),
+[`lean_action_ci.yml`](lean_action_ci.yml), and
+[`lean-realness-check.yml`](lean-realness-check.yml) define focused checks.
+The other definitions cover scheduled verification, health monitoring, and
+reports.
 
-## Contents
-- `ci.yml` — main CI: build + test with Lean verification (push/PR to main)
-- `lean-verification.yml` — Lean proof verification workflow
-- `lean_action_ci.yml`, `lean-dashboard.yml`, `lean-health-monitor.yml`, `lean-realness-check.yml`, `lean-verification-summary.yml`, `scheduled-lean-verification.yml` — Lean-focused CI dashboards, health monitoring, and scheduled verification runs
-
-All files are standard GitHub Actions YAML; triggers and jobs can be read directly from each file.
+See [hosted workflow history](../../docs/development.md#hosted-workflow-history)
+for the latest reviewed run and how to check live status. Use the
+[local verification guide](../../docs/deployment.md) to check a current
+checkout against the pinned Lean toolchain and Python lockfile.

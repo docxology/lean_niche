@@ -13,3 +13,5 @@ render:
     slides: false
     docx: false
     epub: false
+rendering:
+  section_breaks: false
