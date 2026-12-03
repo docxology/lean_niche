@@ -9,8 +9,78 @@ into LaTeX equations and environments for documentation and publication.
 
 import re
 import sys
-from typing import Dict, List, Optional, Tuple
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Optional
+
+
+THEOREM_COMMANDS = {"theorem", "lemma"}
+DEFINITION_COMMANDS = {"def", "definition", "structure", "inductive"}
+DECLARATION_COMMANDS = THEOREM_COMMANDS | DEFINITION_COMMANDS
+
+SOURCE_MARKERS = re.compile(r'--[^\n]*|"(?:\\.|[^"\\])*"|/-!?')
+COMMENT_DELIMITERS = re.compile(r"/-|-/")
+DOCUMENTATION_HEADINGS = ("section", "subsection", "subsubsection")
+LATEX_TEXT_ESCAPES = str.maketrans({
+    "\\": r"\textbackslash{}",
+    "{": r"\{",
+    "}": r"\}",
+    "#": r"\#",
+    "$": r"\$",
+    "%": r"\%",
+    "&": r"\&",
+    "_": r"\_",
+    "^": r"\textasciicircum{}",
+    "~": r"\textasciitilde{}",
+})
+
+
+def _file_parts(source: str) -> Iterator[tuple[bool, str]]:
+    """Split code and module docs, removing other block comments."""
+    code_parts = []
+    code_start = 0
+    search_start = 0
+    while marker := SOURCE_MARKERS.search(source, search_start):
+        search_start = marker.end()
+        if not marker.group().startswith("/-"):
+            continue
+
+        code_parts.append(source[code_start:marker.start()])
+        depth = 1
+        for delimiter in COMMENT_DELIMITERS.finditer(source, search_start):
+            depth += 1 if delimiter.group() == "/-" else -1
+            if depth == 0:
+                break
+        else:
+            # An unterminated block comment consumes the rest of the source.
+            code_start = len(source)
+            break
+
+        code_start = search_start = delimiter.end()
+        if marker.group() == "/-!":
+            yield False, "".join(code_parts)
+            yield True, source[marker.end():delimiter.start()]
+            code_parts.clear()
+        else:
+            comment = source[marker.start():code_start]
+            code_parts.append(re.sub(r"[^\n]", " ", comment))
+
+    code_parts.append(source[code_start:])
+    yield False, "".join(code_parts)
+
+
+def _convert_module_documentation(documentation: str) -> str:
+    lines = []
+    for line in documentation.strip().splitlines():
+        line = line.strip()
+        if match := re.fullmatch(r"(#{1,3})\s+(\S.*)", line):
+            level, title = match.groups()
+            command = DOCUMENTATION_HEADINGS[len(level) - 1]
+            lines.append(f"\\{command}{{{title.translate(LATEX_TEXT_ESCAPES)}}}")
+        else:
+            lines.append(line.translate(LATEX_TEXT_ESCAPES))
+    return "\n".join(lines)
+
 
 class LeanToLatexConverter:
     """Converter for Lean mathematical content to LaTeX"""
@@ -69,6 +139,7 @@ class LeanToLatexConverter:
             '∫': r'\int',
             '∂': r'\partial',
             '∇': r'\nabla',
+            '∞': r'\infty',
 
             # Greek letters commonly used in Lean
             'α': r'\alpha',
@@ -148,8 +219,17 @@ class LeanToLatexConverter:
 
     def convert_expression(self, expr: str) -> str:
         """Convert a Lean mathematical expression to LaTeX"""
-        # Replace symbols
-        result = expr
+        result = re.sub(r"(?<![\w.\\])lim(?=_\{)", r"\\lim", expr)
+        result = re.sub(
+            r"(?<!\\)\{([^{}|\n]+)\|([^{}\n]+)\}",
+            lambda match: (
+                r"\left\{ " + match[1].strip() + r" \mid "
+                + match[2].strip() + r" \right\}"
+            ),
+            result,
+        )
+
+        # Replace symbols after matching braces in the original expression.
         for lean_symbol, latex_symbol in self.symbol_map.items():
             result = result.replace(lean_symbol, latex_symbol)
 
@@ -184,12 +264,18 @@ class LeanToLatexConverter:
 
     def convert_definition(self, lean_code: str) -> str:
         """Convert a Lean definition to LaTeX"""
-        # Extract definition name and body
-        def_match = re.match(r'(def|definition)\s+(\w+).*:(.*)', lean_code.strip())
+        source = lean_code.strip()
+        def_match = re.match(r'(def|definition)\s+(\w+).*:(.*)', source)
+        if not def_match:
+            def_match = re.match(
+                r"(structure|inductive)\s+(\w+)\b(.*)", source, re.DOTALL
+            )
         if not def_match:
             return self.convert_expression(lean_code)
 
         env_type, name, body = def_match.groups()
+        if env_type in {"structure", "inductive"}:
+            body = body.lstrip().removeprefix(":").lstrip()
         latex_env = self.environment_map.get(env_type, 'definition')
 
         # Convert the body
@@ -221,46 +307,12 @@ class LeanToLatexConverter:
         with open(lean_file, 'r', encoding='utf-8') as f:
             lean_content = f.read()
 
-        # Split into lines and process each
-        lines = lean_content.split('\n')
         latex_lines = []
-        in_theorem = False
-        in_definition = False
-        current_block = []
-
-        for line in lines:
-            line = line.strip()
-            if not line or line.startswith('--'):
-                continue
-
-            # Handle different Lean constructs
-            if line.startswith('namespace'):
-                latex_lines.append(self.convert_namespace(line))
-            elif line.startswith(('theorem', 'lemma')):
-                if current_block:
-                    latex_lines.append(self.process_block('\n'.join(current_block)))
-                current_block = [line]
-                in_theorem = True
-            elif line.startswith(('def', 'definition')):
-                if current_block:
-                    latex_lines.append(self.process_block('\n'.join(current_block)))
-                current_block = [line]
-                in_definition = True
-            elif line.startswith('end'):
-                current_block.append(line)
-                latex_lines.append(self.process_block('\n'.join(current_block)))
-                current_block = []
-                in_theorem = False
-                in_definition = False
-            elif in_theorem or in_definition:
-                current_block.append(line)
+        for is_documentation, part in _file_parts(lean_content):
+            if is_documentation:
+                latex_lines.append(_convert_module_documentation(part))
             else:
-                # Regular mathematical expression
-                latex_lines.append(self.convert_expression(line))
-
-        # Process any remaining block
-        if current_block:
-            latex_lines.append(self.process_block('\n'.join(current_block)))
+                latex_lines.extend(self._convert_code_part(part))
 
         # Combine all LaTeX
         latex_content = '\n'.join(latex_lines)
@@ -295,14 +347,39 @@ class LeanToLatexConverter:
 
         return full_latex
 
+    def _convert_code_part(self, part: str) -> Iterator[str]:
+        current_block = []
+        for source_line in part.splitlines():
+            line = source_line.strip()
+            if not line or line.startswith("--"):
+                continue
+
+            command = line.split(maxsplit=1)[0]
+            if command in DECLARATION_COMMANDS or command in {"namespace", "end"}:
+                if current_block:
+                    yield self.process_block("\n".join(current_block))
+                    current_block = []
+                if command in DECLARATION_COMMANDS:
+                    current_block = [line]
+                elif command == "namespace":
+                    yield self.convert_namespace(line)
+            elif current_block:
+                current_block.append(line)
+            else:
+                yield self.convert_expression(line)
+
+        if current_block:
+            yield self.process_block("\n".join(current_block))
+
     def process_block(self, block: str) -> str:
         """Process a block of Lean code"""
-        if block.startswith(('theorem', 'lemma')):
+        words = block.split(maxsplit=1)
+        command = words[0] if words else ""
+        if command in THEOREM_COMMANDS:
             return self.convert_theorem(block)
-        elif block.startswith(('def', 'definition')):
+        if command in DEFINITION_COMMANDS:
             return self.convert_definition(block)
-        else:
-            return self.convert_expression(block)
+        return self.convert_expression(block)
 
 def main():
     """Main function for command-line usage"""
