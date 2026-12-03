@@ -31,7 +31,10 @@ them into the library or runs `lake update`. Algorithm test cases compile with
 the algorithm and execute an assertion against each expected value. Failed
 compilations retain their diagnostic reports and report zero verified proofs.
 
-CI acceptance requires the strict default build, native regression executable,
-Float counterexamples, all Python tests and the complete eight-case runtime
-compiler suite. Example commands run with private output directories; their
-computational outputs do not certify the legacy research proof drafts.
+The [local verification guide](deployment.md) runs the strict build, native
+controls, focused compiler tests, and comprehensive smoke report. The
+[focused algorithm test](../src/tests/python/test_runtime_compiler_contract.py)
+checks both matching and mismatching expected results. The comprehensive
+runner's algorithm case compiles its example definitions and records how many
+cases it prepared. See [hosted workflow history](development.md#hosted-workflow-history)
+for the revision and environment of the earlier full Actions run.

@@ -1,8 +1,6 @@
-# .github/ — GitHub Configuration
+# GitHub configuration
 
-GitHub-specific configuration for the LeanNiche repository.
-
-## Contents
-- `workflows/` — GitHub Actions workflows (8 YAML files; see `workflows/README.md`)
-
-No issue/PR templates or dependabot config are present (unverified beyond directory listing).
+The [workflow definitions](workflows/README.md) cover Lean and Python checks
+and reporting. [Dependabot configuration](dependabot.yml) controls scheduled
+updates for Actions dependencies. See the [maintenance guide](../docs/development.md#hosted-workflow-history)
+for live workflow status and the earlier full CI result.
