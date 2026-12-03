@@ -407,6 +407,12 @@ end Math.Arithmetic
 # Complex Analysis Module
 
 This module provides complex analysis foundations.
+
+## Complex fields & values
+-/
+
+/- Internal documentation
+  /-! # Hidden heading -/
 -/
 
 /--
@@ -421,6 +427,14 @@ def conj (z : ℂ) : ℂ := ⟨z.re, -z.im⟩
 
 /-- Complex magnitude -/
 def magnitude (z : ℂ) : ℝ := sqrt(z.re² + z.im²)
+
+structure Cartesian where
+  real_part : ℝ
+  imag_part : ℝ
+
+inductive Axis where
+  | realAxis
+  | imagAxis
 """
 
         with tempfile.NamedTemporaryFile(mode='w', suffix='.lean', delete=False) as f:
@@ -431,9 +445,16 @@ def magnitude (z : ℂ) : ℝ := sqrt(z.re² + z.im²)
             result = self.converter.convert_file(temp_file)
 
             assert r"\section{Complex Analysis Module}" in result
+            assert r"\subsection{Complex fields \& values}" in result
+            assert "This module provides complex analysis foundations." in result
+            assert "Hidden heading" not in result
             assert r"\begin{theorem}{euler_formula}" in result
             assert r"\begin{definition}{conj}" in result
             assert r"\begin{definition}{magnitude}" in result
+            assert r"\begin{definition}{Cartesian}" in result
+            assert r"real_part : \mathbb{R}" in result
+            assert r"\begin{definition}{Axis}" in result
+            assert "imagAxis" in result
 
         finally:
             os.unlink(temp_file)
