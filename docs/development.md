@@ -17,9 +17,11 @@ The latest completed full Lean CI run at the December 3, 2026 review was
 [November 19 on `2b7209da`](https://github.com/docxology/lean_niche/actions/runs/44608400106).
 It used the pinned Lean toolchain and the workflow's Python 3.11 pip installation.
 At the review, the eight repository-authored workflows were disabled. Check
-live status with `gh workflow list --all --repo docxology/lean_niche` and match
-any run's commit to the evidence you need. Use the Python 3.13 lockfile route
-in the [local setup guide](deployment.md) to verify a current checkout.
+live status with `gh workflow list --all --repo docxology/lean_niche`. GitHub
+also listed three active platform workflows for Dependabot Updates, the
+Dependency Graph, and CodeQL. Treat hosted Lean results as evidence for
+the commit and environment shown on the run. Use the Python 3.13 lockfile
+route in the [local setup guide](deployment.md) to verify a current checkout.
 
 The [historical documentation](archive/README.md) and
 [retained output tree](../outputs/README.md) record earlier work.

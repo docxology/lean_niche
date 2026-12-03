@@ -21,6 +21,20 @@ associativity (1 versus 0), distributivity with overflow (0 versus NaN), and
 the failure of ordinary order trichotomy for NaN. Those observations are
 computational counterexamples, not a theorem about all Float executions.
 
+## Proof scope
+
+The default build checks the public [`LeanNiche` import root](../src/lean/LeanNiche.lean)
+and builds the command-line guide and regression executables. The
+[`test_suite` source](../src/tests/lean/TestSuite.lean) uses two exact theorems
+in Lean examples and runs assertions for selected Float inputs.
+
+The [sorting and Euclidean GCD draft](../src/lean/computation/Computational.lean)
+and the [Lyapunov stability draft](../src/lean/dynamics/Lyapunov.lean) contain
+admitted statements outside the public import graph. Read
+[retained outputs](../outputs/README.md) in the context of the source and
+runtime that produced them. The [workflow history](development.md#hosted-workflow-history)
+identifies the earlier hosted Lean run and explains how to review workflow status.
+
 ## Runtime evidence
 
 The Python runner rejects compiler failures, admissions, and theorem dependencies
@@ -36,5 +50,4 @@ controls, focused compiler tests, and comprehensive smoke report. The
 [focused algorithm test](../src/tests/python/test_runtime_compiler_contract.py)
 checks both matching and mismatching expected results. The comprehensive
 runner's algorithm case compiles its example definitions and records how many
-cases it prepared. See [hosted workflow history](development.md#hosted-workflow-history)
-for the revision and environment of the earlier full Actions run.
+cases it prepared.

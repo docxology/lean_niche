@@ -5,6 +5,6 @@
 **Individual tests**: test_advanced.lean, test_basic.lean, test_comprehensive.lean, test_proof_export.lean
 **Initialization**: __init__.lean for test module setup
 
-Lean proof testing and verification.
-See README.md for Lean test execution patterns.
-Verify: `lake build` includes test compilation.
+Run `lake --wfail build` to compile `TestSuite.lean` and
+`lake exe test_suite` to execute its assertions. See the
+[test inventory](README.md) for retained sources outside its import graph.
