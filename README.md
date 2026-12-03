@@ -1,17 +1,19 @@
 # LeanNiche
 
-LeanNiche combines a Lean 4 library and executable regression checks with
-Python utilities for running Lean, collecting proof evidence, and performing
-numerical analysis and visualization.
+LeanNiche checks exact rational vector and statistics identities in Lean 4 and
+runs executable regression cases for floating-point computations. The Python
+utilities run Lean, collect proof evidence, and support numerical analysis
+and visualization.
 
-Start at the [documentation index](docs/README.md). The [setup and verification guide](docs/deployment.md)
-runs the pinned Lean compiler and Python checks. The
-[exact model guide](docs/exact-models.md) explains the boundary between
-rational theorems and Float computations.
+- [Run your first check](docs/deployment.md#lean-library-and-executables) with the pinned Lean toolchain.
+- [Read a theorem and its dependencies](docs/ProofGuide.md) to see how Lean checks a rational identity.
+- [Replay the Python compiler tests](docs/deployment.md#python-and-compiler-integration) and interpret their reports.
+- [Read or build the methods note](docs/manuscript/README.md) for the verification scope and reproducible PDF and HTML.
 
-The [software methods note](docs/manuscript/README.md) describes the evidence
-workflow. The [reported and generated examples](outputs/README.md) retain
-their original evidence status.
+The [documentation index](docs/README.md) leads to the architecture, exact
+models, and retained examples. See the [source inventory](src/lean/README.md#retained-drafts)
+for proof drafts and [workflow history](docs/development.md#hosted-workflow-history)
+for earlier hosted runs.
 
 Cite the [software metadata](CITATION.cff). The project is distributed under
 the [MIT License](LICENSE).

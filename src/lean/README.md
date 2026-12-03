@@ -1,13 +1,19 @@
-# src/lean/ — Lean 4 Source
+# Lean source
 
-The Lean 4 library for LeanNiche (lake lib `LeanNiche`, `srcDir = "src/lean"` per `lakefile.toml`).
+The default [Lake targets](../../lakefile.toml) build the public
+[`LeanNiche` import root](LeanNiche.lean), the [`lean_niche` executable](core/Main.lean),
+and the [`test_suite` executable](../tests/lean/TestSuite.lean). Start with the
+[setup guide](../../docs/deployment.md) to reproduce those checks.
 
-## Contents
-- `LeanNiche.lean`, `RootMain.lean` — module roots/imports
-- `LeanNiche/` — consolidated module namespace (basic proofs, stats, linear algebra, dynamics, control, Lyapunov, etc.) plus `generated_artifacts/`
-- `core/` — entry point and setup (`Main.lean` is the `lean_niche` executable root)
-- `analysis/`, `algebra/`, `probability/`, `dynamics/`, `computation/` — domain modules
-- `ai/` — active inference / free energy principle formalizations (in development)
-- `utils/` — utilities and visualization
+## Retained drafts
 
-Build with `lake build`; run the main executable with `lake exe lean_niche`.
+Some Lean files are retained as research drafts outside the default import
+root. For example, the [sorting and Euclidean GCD draft](computation/Computational.lean)
+has admitted correctness statements, and the [Lyapunov theory draft](dynamics/Lyapunov.lean)
+contains admitted stability proofs. Membership in this source tree establishes
+where a definition or draft lives. A proof claim needs compiler evidence for
+the exact declaration.
+
+Use the [architecture guide](../../docs/architecture.md) for the current
+build boundary and the [proof guide](../../docs/ProofGuide.md) for a checked
+example.

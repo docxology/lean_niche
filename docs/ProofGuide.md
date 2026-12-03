@@ -1,20 +1,27 @@
 # Develop and check a proof
 
-Build the library using the [verification guide](deployment.md). The project
-keeps exact rational statements separate from floating-point computations.
+Start with the [pinned Lean build](deployment.md#lean-library-and-executables).
+The [exact statistics module](../src/lean/LeanNiche/ExactStatistics.lean)
+defines `Sample` over `Rat`, Lean's rational number type. A sample of size one
+with sole value `x` has mean `x`. The theorem
+`LeanNiche.ExactStatistics.sample_mean_singleton` states that identity for
+arbitrary rational `x`.
 
-To inspect the executed proofs in the exact statistics module, use the
-pinned Lean compiler through Lake.
+Read and check the module from the checkout root:
 
 ```sh
 lake env lean src/lean/LeanNiche/ExactStatistics.lean
 ```
 
-The source proves the singleton rational sample mean and the stated ordering
-property for the interval endpoints. Its `#print axioms` lines report the
-dependencies of those declarations. Read both the statement and its
-dependencies before interpreting a successful compile.
+The theorem statement says what the equality holds over. The `by` block is
+its proof. The two `#print axioms` commands show the dependencies of the
+singleton-mean and interval-order theorems. Compare them with the
+[allowlist used for runtime evidence](exact-models.md#runtime-evidence).
 
-The [Float counterexamples](../FloatCounterexamples.lean) are executable
-controls. Their observations do not establish rational identities for all
-Float values. See the [exact-model guide](exact-models.md) for that boundary.
+The [Lean regression suite](../src/tests/lean/TestSuite.lean) shows how to
+import `LeanNiche` and reuse `sample_mean_singleton` in another statement.
+Its executable assertions also check finite Float division, means, and
+vector addition for specific inputs. The
+[Float counterexamples](../FloatCounterexamples.lean) show where rounding,
+overflow, and NaN change the result. See the [exact-model guide](exact-models.md)
+for the mathematical boundary.
