@@ -1,8 +1,11 @@
-# src/lean/dynamics/ — Dynamical Systems & Control
+# Dynamical systems and control drafts
 
-Lean modules for dynamical systems theory and control:
-- `DynamicalSystems.lean` — state spaces, flows, fixed points, chaos theory
-- `ControlTheory.lean` — PID controllers, stability analysis, LQR
-- `Lyapunov.lean` — Lyapunov stability theorems and convergence analysis
+- [`DynamicalSystems.lean`](DynamicalSystems.lean) contains research definitions
+  and statements about trajectories, fixed points, and related dynamics.
+- [`ControlTheory.lean`](ControlTheory.lean) contains research definitions and
+  statements for control systems.
+- [`Lyapunov.lean`](Lyapunov.lean) contains stability statements with admitted
+  proofs.
 
-(Descriptions per `src/README.md`; verify specifics against file contents.)
+These files sit outside the [public import root](../LeanNiche.lean). See the
+[source inventory](../README.md#retained-drafts) for the default build boundary.
