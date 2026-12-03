@@ -1,10 +1,9 @@
 # Computational Module
 
 **Layout**: Computational.lean
-**Computational proofs**: Algorithms and computational verification
-**Single module**: No subdirectories
-**Undocumented**: Standalone computational framework
+**Research draft**: Sorting and Euclidean GCD correctness in `Computational.lean`
 
-Computational aspects of mathematical verification.
-See README.md for computational proof methodology.
-Verify: `lake build` for computational proof checking.
+This draft contains admitted statements and sits outside the
+[`LeanNiche` import root](../LeanNiche.lean). See the
+[source inventory](../README.md#retained-drafts) and the
+[local verification guide](../../../docs/deployment.md) for the default checks.

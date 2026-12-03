@@ -8,5 +8,7 @@
 **Main entry**: LeanNicheMain.lean, Main.lean for library coordination
 **Utilities**: Setup.lean, Tactics.lean, Utils.lean, Visualization.lean
 
-Primary library entry point. See README.md for module dependencies.
-Verify: `lake build` builds entire library successfully.
+Follow the [public import root](../LeanNiche.lean) and the [module inventory](README.md)
+to distinguish the library from retained research modules. Run
+`lake --wfail build` from the repository root to compile the public library
+and the default executables.
