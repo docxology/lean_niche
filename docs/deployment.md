@@ -10,15 +10,19 @@ same Lean version also works when `lean` and `lake` are on `PATH`.
 ```sh
 lean --version
 lake --wfail build
+lake exe lean_niche
 lake exe test_suite
 lake env lean FloatCounterexamples.lean
 ```
 
-The strict build checks the public library and builds both executables. The
-regression suite prints `LeanNiche: computation controls and exact proof
-consumers passed` after its assertions succeed. The separate Float witness
-file prints the observed rounding, overflow, and NaN results. The
-[proof guide](ProofGuide.md) shows how to inspect an exact declaration.
+The strict build checks the public library and builds both executables.
+`lean_niche` prints the command-line guide. `test_suite` runs regression
+assertions and prints `LeanNiche: computation controls and exact proof
+consumers passed` after they succeed. The separate Float witness file prints
+the observed rounding, overflow, and NaN results. The [proof guide](ProofGuide.md)
+shows how to inspect an exact declaration. The [source inventory](../src/lean/README.md#retained-drafts)
+and [Lean test inventory](../src/tests/lean/README.md) identify drafts and
+retained tests outside these targets.
 
 ## Python and compiler integration
 

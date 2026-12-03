@@ -1,10 +1,10 @@
 # Lean Core
 
 **Layout**: LeanNiche.lean, Main.lean, Setup.lean
-**Entry points**: Main.lean for executable, LeanNiche.lean for library
+**Executable**: `Main.lean` prints the command-line guide
 **Setup**: Setup.lean contains initialization and configuration
 **Undocumented**: No subdirectories
 
-Core initialization and main entry points for Lean system.
-See README.md and lakefile.toml for executable configuration.
-Verify: `lake build` compiles core successfully.
+See the [Lake targets](../../../lakefile.toml) for the executable configuration
+and [the public library root](../LeanNiche.lean) for the library imports.
+Run `lake exe lean_niche` from the repository root to display the guide.

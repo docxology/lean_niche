@@ -41,7 +41,7 @@ executes and compares the expected values for its example.
 
 [`run_tests.py`](run_tests.py) and [`simple_test_runner.py`](simple_test_runner.py)
 are convenience wrappers. Run `lake exe test_suite` directly for the
-executable regression assertions. The [demonstration executable](../lean/core/Main.lean)
-prints a fixed list of modules, theorem counts, and verification messages. See
+executable regression assertions. The [main executable](../lean/core/Main.lean)
+prints the command-line guide. See
 the [workflow history](../../docs/development.md#hosted-workflow-history) for
 revision-specific hosted verification and live status checks.
