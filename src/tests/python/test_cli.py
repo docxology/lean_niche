@@ -51,6 +51,18 @@ class TestCLI:
             result = runner.invoke(analyze_data, ['--data', 'test_data.json'])
             assert result.exit_code == 0
             assert '📊 Statistical Analysis Results:' in result.output
+            assert 'mean: 3.0' in result.output
+
+    def test_analyze_data_writes_requested_file(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / 'samples.json').write_text('[1,2,3,4,5,6,7,8,9,10]')
+        result = CliRunner().invoke(
+            analyze_data, ['--data', 'samples.json', '--output', 'report.txt']
+        )
+        assert result.exit_code == 0, result.output
+        report = (tmp_path / 'report.txt').read_text()
+        assert 'Sample Size: 10' in report
+        assert 'Mean: 5.5000' in report
 
     def test_gallery_command(self):
         """Test gallery command"""
