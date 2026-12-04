@@ -41,7 +41,7 @@ def plot_function(function, domain, title):
 
 @cli.command(name='analyze-data')
 @click.option('--data', default=None)
-@click.option('--output', default=None)
+@click.option('--output', type=click.Path(dir_okay=False, path_type=Path), help='Write the statistical report to this file.')
 def analyze_data(data, output):
     # Use real analyzer
     if not data:
@@ -52,10 +52,14 @@ def analyze_data(data, output):
         with open(data, 'r') as f:
             d = json.load(f)
         analyzer = StatisticalAnalyzer()
-        analysis = analyzer.analyze_dataset(d)
-        if output:
-            analyzer.create_analysis_report(d, output)
-        print('📊 Statistical Analysis Results:')
+        if output is not None:
+            analyzer.create_analysis_report(d, save_path=str(output.resolve()))
+            click.echo(f"Report written to {output}")
+        else:
+            analysis = analyzer.analyze_dataset(d)
+            click.echo('📊 Statistical Analysis Results:')
+            for key, value in analysis.items():
+                click.echo(f"{key}: {value}")
     except Exception as e:
         print(f"❌ Error analyzing data: {e}")
         raise
