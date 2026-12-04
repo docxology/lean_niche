@@ -10,7 +10,16 @@ Use the current Python CLI help to discover analysis and plotting commands.
 uv run --no-sync --python 3.13 lean-niche --help
 ```
 
-For a JSON array of numbers in `samples.json`, run `lean-niche analyze-data --data samples.json` to display the statistics. Add `--output report.txt` to save a formatted report in the current directory.
+From the checkout root after the [locked Python setup](deployment.md#python-and-compiler-integration),
+create a JSON sample in a temporary directory. The first run prints statistics.
+The second saves a formatted report beside the sample.
+
+```sh
+run_dir="$(mktemp -d)"
+printf '%s\n' '[1,2,3,4,5,6,7,8,9,10]' > "$run_dir/samples.json"
+uv run --no-sync --python 3.13 lean-niche analyze-data --data "$run_dir/samples.json"
+uv run --no-sync --python 3.13 lean-niche analyze-data --data "$run_dir/samples.json" --output "$run_dir/report.txt"
+```
 
 The Python example sources are in [examples/](../examples/README.md).
 Run an example from a private output directory to keep its results separate
