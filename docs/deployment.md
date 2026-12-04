@@ -61,3 +61,41 @@ uv run --no-sync --python 3.13 python src/tests/run_comprehensive_lean_tests.py 
 Read the report alongside the [case implementations](../src/tests/run_comprehensive_lean_tests.py)
 and the [historical CI context](development.md#hosted-workflow-history). The
 [methods manuscript](manuscript-build.md) uses a separate renderer environment.
+
+## Reproduce the stock Python 3.15.2 qualification
+
+The hosted qualification used Ubuntu 24.04 on Linux x86-64, Lean 4.35.0, uv
+0.13.12, and stock CPython 3.15.2 from Astral's `20261110` release. It tested
+the tree merged in PR #31.
+The 240-test Python suite, eight focused compiler tests, and eight smoke cases
+passed. The commands below install the frozen wheel dependencies into a
+temporary environment and run the tests from the checkout.
+[Hosted qualification](https://github.com/docxology/template/actions/runs/47393238717/attempts/1)
+· [CPython archive](https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.15.2%2B20261110-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz)
+· [PR #31](https://github.com/docxology/lean_niche/pull/31)
+
+Complete the strict Lake build above, then set `PY315` to the absolute path to
+the stock CPython 3.15.2 executable. Run these commands from the repository root.
+
+```sh
+: "${PY315:?Set PY315 to the stock CPython 3.15.2 executable}"
+"$PY315" -VV
+run_dir="$(mktemp -d)"
+uv lock --offline --check --no-python-downloads --python "$PY315"
+UV_PROJECT_ENVIRONMENT="$run_dir/venv" uv sync --frozen --no-build --no-install-project \
+  --no-python-downloads --default-index https://pypi.org/simple --python "$PY315"
+uv pip check --offline --python "$run_dir/venv/bin/python"
+"$run_dir/venv/bin/python" -m pytest -p no:cacheprovider \
+  --junitxml="$run_dir/pytest.xml" src/tests/python/
+"$run_dir/venv/bin/python" -m pytest -p no:cacheprovider \
+  --junitxml="$run_dir/compiler-contract.xml" src/tests/python/test_runtime_compiler_contract.py
+"$run_dir/venv/bin/python" src/tests/run_comprehensive_lean_tests.py \
+  --output-file "$run_dir/smoke.json"
+```
+
+On Linux x86-64, the locked `orjson` 3.13.0 CPython 3.15 wheel is tagged
+`manylinux_2_39`, so the wheel-only install stops on glibc 2.35. On Windows
+x64 and ARM64, the locked `pywinpty` 3.0.5 release has no matching CPython
+3.15 wheel.
+[orjson wheels](https://pypi.org/project/orjson/3.13.0/#files)
+· [pywinpty wheels](https://pypi.org/project/pywinpty/3.0.5/#files)
