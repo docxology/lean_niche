@@ -8,6 +8,7 @@
 
 ## Inspect the evidence
 
+- [Lean and Python interfaces](api/README.md) maps public imports, commands, and the compiler runner.
 - [Architecture](architecture.md) maps the public library, executables, Python runner, and draft source trees.
 - [Exact models and Float computation](exact-models.md) explains the scope of the rational theorems and floating-point witnesses.
 - [Python compiler tests](deployment.md#python-and-compiler-integration) distinguish proof acceptance, expected-value checks, and the comprehensive smoke report.

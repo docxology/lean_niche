@@ -14,3 +14,6 @@ what the default build checks, follow the public imports and executable roots.
 The [source inventory](../src/lean/README.md#retained-drafts) identifies the
 separately scoped drafts. Verify an individual claim against the source, the
 recorded toolchain, and the compiler output for that declaration.
+
+See the [interface guide](api/README.md) for commands, public declarations,
+and Python integration contracts.
