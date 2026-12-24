@@ -9,6 +9,7 @@ from src.python.visualization import (
     create_visualization_gallery,
     console as viz_console,
 )
+from src.python.utils.safe_math import compile_function
 
 # Re-export for tests
 console = viz_console
@@ -31,12 +32,12 @@ def plot_function(function, domain, title):
         parts = domain.split(',')
         domain_tuple = (float(parts[0]), float(parts[1])) if len(parts) == 2 else (-5.0, 5.0)
         # build callable from expression
-        f = eval(function, {"__builtins__": {}}, {})
+        f = compile_function(function)
         viz.plot_function(f, domain_tuple, title)
         print('✅ Function plot created')
     except Exception as e:
         print(f"❌ Error creating function plot: {e}")
-        raise
+        raise click.ClickException(f"Error creating function plot: {e}") from e
 
 
 @cli.command(name='analyze-data')

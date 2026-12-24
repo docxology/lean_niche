@@ -11,9 +11,38 @@ This module provides comprehensive multi-domain analysis integrating:
 
 import numpy as np
 import matplotlib.pyplot as plt
+import math
 from typing import Dict, List, Tuple, Optional, Any, Union
 from pathlib import Path
 from dataclasses import dataclass
+
+
+def _finite_float(value: Any) -> Optional[float]:
+    """Return ``value`` as a finite float, or ``None`` when unavailable."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
+def _off_diagonal_correlations(matrix: Any) -> List[float]:
+    """Extract finite off-diagonal entries from a square correlation matrix."""
+    if not isinstance(matrix, (list, tuple)) or not matrix:
+        return []
+    values: List[float] = []
+    for row_index, row in enumerate(matrix):
+        if not isinstance(row, (list, tuple)):
+            continue
+        for column_index, entry in enumerate(row):
+            if row_index == column_index:
+                continue
+            number = _finite_float(entry)
+            if number is not None:
+                values.append(number)
+    return values
 
 
 @dataclass
@@ -322,39 +351,254 @@ class MultiDomainAnalyzer:
         pass
 
     def cross_domain_validation(self, analysis_results: Dict[str, Any]) -> Dict[str, Any]:
-        """Perform cross-domain validation of analysis results."""
+        """Perform cross-domain validation of analysis results.
+
+        Every metric is derived from the supplied analysis payload.  When the
+        required fields are absent the helpers return an explicit
+        ``insufficient_data`` result instead of a placeholder score.
+        """
         validation_results = {
             'statistical_dynamical_consistency': self._validate_statistical_dynamical_consistency(analysis_results),
             'control_stability_validation': self._validate_control_stability(analysis_results),
             'integration_quality_metrics': self._compute_integration_quality_metrics(analysis_results)
         }
+        all_available = all(section.get('available', False) for section in validation_results.values())
+        validation_results['status'] = 'validated' if all_available else 'insufficient_data'
         return validation_results
+
+    @staticmethod
+    def _insufficient_result(**fields: Any) -> Dict[str, Any]:
+        return {
+            'status': 'insufficient_data',
+            'available': False,
+            **fields
+        }
 
     def _validate_statistical_dynamical_consistency(self, results: Dict[str, Any]) -> Dict[str, Any]:
         """Validate consistency between statistical and dynamical analysis."""
-        # Check if statistical properties are consistent with dynamical model
+        if not isinstance(results, dict):
+            return self._insufficient_result(
+                consistency_score=None,
+                issues_found=['Analysis results are not a mapping'],
+                recommendations=['Provide statistical_analysis and dynamical_analysis results']
+            )
+
+        statistical = results.get('statistical_analysis')
+        dynamical = results.get('dynamical_analysis')
+        if not isinstance(statistical, dict) or not isinstance(dynamical, dict):
+            return self._insufficient_result(
+                consistency_score=None,
+                issues_found=['Missing statistical_analysis or dynamical_analysis results'],
+                recommendations=['Run statistical and dynamical analyses before validation']
+            )
+
+        tracking = statistical.get('tracking_analysis') or {}
+        speed = statistical.get('speed_analysis') or {}
+        tracking_mean = _finite_float(tracking.get('mean'))
+        speed_mean = _finite_float(speed.get('mean'))
+        if tracking_mean is None or speed_mean is None or speed_mean <= 0:
+            return self._insufficient_result(
+                consistency_score=None,
+                issues_found=['Missing finite tracking or speed statistics'],
+                recommendations=['Provide tracking_analysis.mean and positive speed_analysis.mean']
+            )
+
+        tracking_ratio = abs(tracking_mean) / abs(speed_mean)
+        score = max(0.0, min(1.0, 1.0 - tracking_ratio))
+        issues_found: List[str] = []
+        recommendations: List[str] = []
+
+        if tracking_ratio > 0.25:
+            issues_found.append(
+                f"Mean tracking error is {tracking_ratio:.2f} of mean speed"
+            )
+            recommendations.append('Improve trajectory tracking to reduce steady-state error')
+
+        bifurcation = dynamical.get('bifurcation_analysis') or {}
+        if isinstance(bifurcation, dict) and bifurcation.get('chaos_detection'):
+            score *= 0.8
+            issues_found.append('Dynamical analysis detected a chaotic operating regime')
+            recommendations.append('Narrow the operating range or strengthen feedback control')
+
+        correlations = _off_diagonal_correlations(statistical.get('correlation_analysis'))
+        if correlations:
+            strongest = min(1.0, max(abs(value) for value in correlations))
+            score *= 1.0 - 0.25 * strongest
+            if strongest > 0.8:
+                issues_found.append(
+                    f"Strong cross-metric correlation detected ({strongest:.2f})"
+                )
+                recommendations.append('Check whether speed and tracking error share a common driver')
+
+        if not recommendations:
+            recommendations.append('Statistical and dynamical results are mutually consistent')
+
         return {
-            'consistency_score': 0.85,  # Placeholder
-            'issues_found': [],
-            'recommendations': ['Consider higher-order dynamical model for better statistical fit']
+            'status': 'validated',
+            'available': True,
+            'consistency_score': round(max(0.0, min(1.0, score)), 4),
+            'issues_found': issues_found,
+            'recommendations': recommendations,
+            'evidence': {
+                'tracking_error_mean': tracking_mean,
+                'speed_mean': speed_mean,
+                'tracking_error_ratio': round(tracking_ratio, 4),
+                'off_diagonal_correlation_count': len(correlations)
+            }
         }
 
     def _validate_control_stability(self, results: Dict[str, Any]) -> Dict[str, Any]:
         """Validate control system stability properties."""
+        if not isinstance(results, dict):
+            return self._insufficient_result(
+                stability_verified=None,
+                margins_satisfied=None,
+                robustness_assessment='Unavailable',
+                performance_metrics='Unavailable'
+            )
+
+        control = results.get('control_analysis')
+        if not isinstance(control, dict):
+            return self._insufficient_result(
+                stability_verified=None,
+                margins_satisfied=None,
+                robustness_assessment='Unavailable',
+                performance_metrics='Unavailable'
+            )
+
+        performance = control.get('controller_performance')
+        if not isinstance(performance, dict):
+            return self._insufficient_result(
+                stability_verified=None,
+                margins_satisfied=None,
+                robustness_assessment='Unavailable',
+                performance_metrics='Unavailable'
+            )
+
+        steady_state_error = _finite_float(performance.get('steady_state_error'))
+        overshoot = _finite_float(performance.get('overshoot'))
+        control_effort = _finite_float(performance.get('control_effort'))
+        if steady_state_error is None or overshoot is None:
+            return self._insufficient_result(
+                stability_verified=None,
+                margins_satisfied=None,
+                robustness_assessment='Unavailable',
+                performance_metrics='Unavailable'
+            )
+
+        simulation_metadata = results.get('simulation_metadata') or {}
+        max_speed = _finite_float(simulation_metadata.get('max_speed')) if isinstance(simulation_metadata, dict) else None
+        error_threshold = 0.1 * max_speed if max_speed and max_speed > 0 else 0.5
+
+        stability_verified = (
+            steady_state_error <= error_threshold
+            and overshoot <= 1.0
+            and (control_effort is None or control_effort >= 0)
+        )
+
+        margins = control.get('stability_margins')
+        margins_satisfied = (
+            isinstance(margins, dict)
+            and bool(margins)
+            and not any(
+                'unstable' in str(value).lower() or 'negative' in str(value).lower()
+                for value in margins.values()
+            )
+        )
+
+        if stability_verified and margins_satisfied:
+            robustness = 'High'
+        elif stability_verified or margins_satisfied:
+            robustness = 'Moderate'
+        else:
+            robustness = 'Low'
+
         return {
-            'stability_verified': True,
-            'margins_satisfied': True,
-            'robustness_assessment': 'High',
-            'performance_metrics': 'Within specifications'
+            'status': 'validated',
+            'available': True,
+            'stability_verified': stability_verified,
+            'margins_satisfied': margins_satisfied,
+            'robustness_assessment': robustness,
+            'performance_metrics': 'Within specifications' if stability_verified else 'Outside specifications',
+            'evidence': {
+                'steady_state_error': steady_state_error,
+                'error_threshold': round(error_threshold, 4),
+                'overshoot': overshoot,
+                'control_effort': control_effort,
+                'stability_margin_fields': len(margins) if isinstance(margins, dict) else 0
+            }
         }
 
     def _compute_integration_quality_metrics(self, results: Dict[str, Any]) -> Dict[str, Any]:
         """Compute metrics assessing integration quality."""
+        required_domains = (
+            'statistical_analysis',
+            'dynamical_analysis',
+            'control_analysis',
+            'integration_analysis',
+        )
+        if not isinstance(results, dict):
+            results = {}
+
+        present_domains = [
+            name for name in required_domains if isinstance(results.get(name), dict)
+        ]
+        if len(present_domains) < 2:
+            return self._insufficient_result(
+                coupling_strength=None,
+                information_flow=None,
+                domain_interaction=None,
+                overall_integration_score=None
+            )
+
+        correlation_values: List[float] = []
+        statistical = results.get('statistical_analysis')
+        if isinstance(statistical, dict):
+            correlation_values.extend(
+                _off_diagonal_correlations(statistical.get('correlation_analysis'))
+            )
+
+        integration = results.get('integration_analysis')
+        if isinstance(integration, dict):
+            statistical_control = integration.get('statistical_control')
+            if isinstance(statistical_control, dict):
+                for key, value in statistical_control.items():
+                    if key.startswith('correlation'):
+                        number = _finite_float(value)
+                        if number is not None:
+                            correlation_values.append(number)
+
+        if correlation_values:
+            coupling_strength = round(
+                sum(abs(value) for value in correlation_values) / len(correlation_values),
+                4,
+            )
+            information_flow = round(
+                sum(1 for value in correlation_values if abs(value) > 0.1)
+                / len(correlation_values),
+                4,
+            )
+        else:
+            coupling_strength = 0.0
+            information_flow = 0.0
+
+        domain_interaction = round(len(present_domains) / len(required_domains), 4)
+        overall = round(
+            0.5 * domain_interaction + 0.3 * information_flow + 0.2 * coupling_strength,
+            4,
+        )
+
         return {
-            'coupling_strength': 0.3,  # Low coupling is good
-            'information_flow': 0.8,   # Good information flow
-            'domain_interaction': 0.9, # High interaction quality
-            'overall_integration_score': 0.87
+            'status': 'validated',
+            'available': True,
+            'coupling_strength': coupling_strength,
+            'information_flow': information_flow,
+            'domain_interaction': domain_interaction,
+            'overall_integration_score': overall,
+            'evidence': {
+                'present_domains': present_domains,
+                'correlation_samples': len(correlation_values)
+            }
         }
 
     def generate_integration_report(self, analysis_results: Dict[str, Any],

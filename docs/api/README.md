@@ -31,7 +31,7 @@ The [package metadata](../../pyproject.toml) installs `lean-niche` and
 | Command | Behavior |
 | --- | --- |
 | `lean-niche analyze-data --data FILE [--output FILE]` | Reads a JSON dataset, prints analysis, or writes a statistical report to the requested path. The command exits with status 1 if `--data` is omitted. |
-| `lean-niche plot-function --function EXPR [--domain MIN,MAX] [--title TEXT]` | Evaluates the supplied callable expression and builds a plot over the given domain. Use a trusted expression. The command has no file-output option. |
+| `lean-niche plot-function --function EXPR [--domain MIN,MAX] [--title TEXT]` | Evaluates a bounded mathematical expression (`lambda x: x**2` or an expression in `x` using arithmetic and documented functions such as `sin`, `cos`, `exp`, `log`, and `sqrt`) and builds a plot over the given domain. Unsupported Python syntax is rejected with a nonzero exit status. The command has no file-output option. |
 | `lean-niche gallery`, `lean-niche-viz` | Run the same gallery implementation and write sample visualizations. |
 | `lean-niche info` | Prints a system-information heading. |
 

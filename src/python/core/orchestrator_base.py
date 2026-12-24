@@ -33,6 +33,10 @@ except Exception as e:  # pragma: no cover - surface import errors clearly
     raise ImportError(f"Failed to import orchestrator dependencies: {e}")
 
 
+class LeanVerificationError(RuntimeError):
+    """Raised when generated Lean code fails to compile or admits a proof."""
+
+
 class LeanNicheOrchestratorBase(ABC):
     """Base class for all LeanNiche example orchestrators."""
 
@@ -176,69 +180,63 @@ class LeanNicheOrchestratorBase(ABC):
                 })
 
             try:
-                verification_result = self.lean_runner.run_lean_code(lean_code, domain_modules)
-                # Preserve the actual failed compiler receipt as well as successful results.
-                if not verification_result.get('success', False):
-                    self.lean_runner.save_comprehensive_proof_outcomes(
-                        verification_result, self.proofs_dir,
-                        f"{self.domain_name.lower().replace(' ', '_')}"
-                    )
-                    self.proof_outcomes = verification_result.get('result', {})
+                verification_result = self.lean_runner.run_lean_code(lean_code)
+                verification_status = (
+                    verification_result.get('result', {}).get('verification_status', {})
+                    if isinstance(verification_result, dict) else {}
+                )
+                compiled = bool(verification_result.get('success', False))
+                has_admissions = bool(verification_status.get('has_admissions', False))
 
+                # Save the real receipt (successful or not) so failures are auditable.
+                saved_files = self.lean_runner.save_comprehensive_proof_outcomes(
+                    verification_result,
+                    self.proofs_dir,
+                    f"{self.domain_name.lower().replace(' ', '_')}"
+                )
+                self.proof_outcomes = verification_result.get('result', {})
 
-                if verification_result.get('success', False):
-                    print("✅ Lean code executed successfully")
-
-                    if enable_logging:
-                        self.lean_logger.log_step_end("execute_lean_verification", success=True, result_details={
-                            "execution_time": verification_result.get('execution_time', 0),
-                            "theorems_found": len(verification_result.get('result', {}).get('theorems_proven', []))
-                        })
-
-                    # Step 4: Save comprehensive proof outcomes
-                    if enable_logging:
-                        self.lean_logger.log_step_start("save_proof_outcomes")
-
-                    saved_files = self.lean_runner.save_comprehensive_proof_outcomes(
-                        verification_result,
-                        self.proofs_dir,
-                        f"{self.domain_name.lower().replace(' ', '_')}"
-                    )
-
-                    if enable_logging:
-                        self.lean_logger.log_step_end("save_proof_outcomes", success=True, result_details={
-                            "files_saved": len(saved_files),
-                            "file_types": list(saved_files.keys())
-                        })
-
-                    # Store proof outcomes for later use
-                    self.proof_outcomes = verification_result.get('result', {})
-
-                    print(f"📊 Proof outcomes saved to {len(saved_files)} files:")
-                    for file_type, file_path in saved_files.items():
-                        print(f"   • {file_type}: {file_path.name}")
-
-                else:
+                if not compiled or has_admissions:
                     error_msg = verification_result.get('error', 'Unknown error')
-                    print(f"⚠️ Lean verification warning: {error_msg}")
-
+                    detail = (
+                        'Generated Lean code contains admitted declarations'
+                        if has_admissions else f'Lean compilation failed: {error_msg}'
+                    )
+                    print(f"❌ Lean verification failed: {detail}")
                     if enable_logging:
                         self.lean_logger.log_step_end("execute_lean_verification", success=False, result_details={
-                            "error": error_msg,
+                            "error": detail,
+                            "compilation_successful": compiled,
+                            "has_admissions": has_admissions,
                             "stdout": verification_result.get('stdout', ''),
                             "stderr": verification_result.get('stderr', '')
                         })
+                    raise LeanVerificationError(detail)
 
+                print("✅ Lean code executed successfully")
+                if enable_logging:
+                    self.lean_logger.log_step_end("execute_lean_verification", success=True, result_details={
+                        "execution_time": verification_result.get('execution_time', 0),
+                        "theorems_found": len(verification_result.get('result', {}).get('theorems_proven', [])),
+                        "has_admissions": has_admissions
+                    })
+
+                print(f"📊 Proof outcomes saved to {len(saved_files)} files:")
+                for file_type, file_path in saved_files.items():
+                    print(f"   • {file_type}: {file_path.name}")
+
+            except LeanVerificationError:
+                raise
             except Exception as e:
                 error_msg = str(e)
-                print(f"⚠️ Lean execution warning: {error_msg}")
-
+                print(f"❌ Lean execution failed: {error_msg}")
                 if enable_logging:
                     self.lean_logger.log_error("execute_lean_verification", e, {
                         "lean_file": str(lean_file),
                         "domain_modules": domain_modules
                     })
                     self.lean_logger.log_step_end("execute_lean_verification", success=False)
+                raise LeanVerificationError(f"Lean execution failed: {error_msg}") from e
 
             if enable_logging:
                 self.lean_logger.log_step_end("setup_comprehensive_lean_environment", success=True, result_details={
@@ -257,46 +255,24 @@ class LeanNicheOrchestratorBase(ABC):
                 self.lean_logger.log_step_end("setup_comprehensive_lean_environment", success=False)
             raise
 
+    _COMPILABLE_IMPORTS = (
+        "LeanNiche.Basic",
+        "LeanNiche.Computational",
+        "LeanNiche.Statistics",
+        "LeanNiche.LinearAlgebra",
+        "LeanNiche.Tactics",
+        "LeanNiche.Utils",
+    )
+
     def _generate_comprehensive_lean_code(self, domain_modules: List[str]) -> str:
-        """Generate comprehensive Lean code using all specified modules."""
-        imports = []
-
-        # Add standard LeanNiche imports
-        imports.extend([
-            "import LeanNiche.Basic",
-            "import LeanNiche.Statistics",
-            "import LeanNiche.DynamicalSystems",
-            "import LeanNiche.ControlTheory",
-            "import LeanNiche.LinearAlgebra",
-            "import LeanNiche.Lyapunov",
-            "import LeanNiche.SetTheory",
-            "import LeanNiche.Computational",
-            "import LeanNiche.Tactics",
-            "import LeanNiche.Utils"
-        ])
-
-        # Add domain-specific imports
-        for module in domain_modules:
-            if module not in ["Basic", "Statistics", "DynamicalSystems", "ControlTheory"]:
-                imports.append(f"import LeanNiche.{module}")
-
-        # Add advanced modules
-        advanced_modules = [
-            "ActiveInference", "BeliefPropagation", "DecisionMaking",
-            "FreeEnergyPrinciple", "LearningAdaptation", "LinearAlgebra",
-            "PredictiveCoding", "SignalProcessing", "Visualization"
-        ]
-
-        for module in advanced_modules:
-            imports.append(f"import LeanNiche.{module}")
-
+        """Generate comprehensive Lean code using only compilable modules."""
+        imports = [f"import {module}" for module in self._COMPILABLE_IMPORTS]
         imports_section = "\n".join(imports)
         lean_code = f"""{imports_section}
 
 namespace {self.domain_name.replace(" ", "")}Comprehensive
 
-/-- Comprehensive {self.domain_name} Environment -/
-/--
+/-!
 This namespace provides a comprehensive formalization of {self.domain_name} concepts,
 including all major theorems, definitions, and verification results.
 
@@ -324,540 +300,152 @@ end {self.domain_name.replace(" ", "")}Comprehensive
         return lean_code
 
     def _add_computational_examples(self) -> str:
-        """Add sophisticated computational examples using Lean's #eval."""
+        """Add computational examples using compilable Lean definitions."""
         return f'''
 
 /-!
 Computational Examples for {self.domain_name}
-
-This section demonstrates practical computations and verifications
-using Lean's evaluation capabilities and automated tactics.
 -/
 
-/-- Fibonacci sequence with efficient computation -/
-def fibonacci : ℕ → ℕ
+def comprehensiveFibonacci : Nat → Nat
   | 0 => 0
   | 1 => 1
-  | n+2 => fibonacci n + fibonacci (n+1)
+  | n + 2 => comprehensiveFibonacci n + comprehensiveFibonacci (n + 1)
 
--- Computational examples
-#eval fibonacci 10  -- Should equal 55
-#eval fibonacci 15  -- Should equal 610
+#eval comprehensiveFibonacci 10
 
-/-- List operations with verification -/
-def verified_list_sum (xs : List ℕ) : ℕ :=
-  xs.foldl (· + ·) 0
+theorem comprehensive_fibonacci_zero : comprehensiveFibonacci 0 = 0 := by
+  rfl
 
-def verified_list_length (xs : List ℕ) : ℕ :=
-  xs.length
+theorem comprehensive_fibonacci_one : comprehensiveFibonacci 1 = 1 := by
+  rfl
 
--- Example computations
-#eval verified_list_sum [1, 2, 3, 4, 5]  -- Should equal 15
-#eval verified_list_length [1, 2, 3, 4, 5]  -- Should equal 5
+theorem comprehensive_fibonacci_two : comprehensiveFibonacci 2 = 1 := by
+  rfl
 
-/-- Mathematical computation with proof -/
-def verified_multiplication (a b : ℕ) : ℕ := a * b
-
--- Verify basic arithmetic
-#eval verified_multiplication 7 8  -- Should equal 56
-#eval verified_multiplication 12 13  -- Should equal 156
+#eval ([1, 2, 3, 4, 5] : List Nat).foldl (· + ·) 0
 '''
 
     def _add_advanced_proofs(self) -> str:
-        """Add sophisticated proofs using Lean tactics and automated proving."""
+        """Add verified arithmetic proofs without unfinished tactics."""
         return f'''
 
 /-!
 Advanced Proofs for {self.domain_name}
-
-This section demonstrates sophisticated theorem proving using
-Lean's automated tactics and mathematical reasoning.
 -/
 
-/-- Advanced verification using automated tactics -/
-theorem fibonacci_positive (n : ℕ) (h : n > 0) : fibonacci n > 0 := by
-  -- Use automated tactic suggestion
-  apply?  -- Lean will suggest appropriate tactics
-  cases n with
-  | zero => contradiction
-  | succ k =>
-    induction k with
-    | zero => simp [fibonacci]  -- Base case
-    | succ m ih =>               -- Inductive case
-      simp [fibonacci]
-      apply Nat.add_pos_right
-      exact ih
+def comprehensiveMultiply (a b : Nat) : Nat := a * b
 
-/-- List properties with advanced proofs -/
-theorem sum_length_relation (xs : List ℕ) :
-  verified_list_sum xs ≥ verified_list_length xs ∨ xs.isEmpty := by
-  cases xs with
-  | nil => right; rfl
-  | cons x xs' =>
-    left
-    induction xs' with
-    | nil => simp [verified_list_sum, verified_list_length]
-    | cons y ys ih =>
-      simp [verified_list_sum, verified_list_length] at *
-      -- Use exact? to find appropriate lemma
-      exact?  -- Lean suggests Nat.add_le_add or similar
+theorem comprehensive_mul_comm (a b : Nat) :
+    comprehensiveMultiply a b = comprehensiveMultiply b a := by
+  simp [comprehensiveMultiply, Nat.mul_comm]
 
-/-- Computational verification with decidability -/
-theorem multiplication_commutative (a b : ℕ) :
-  verified_multiplication a b = verified_multiplication b a := by
-  -- Use Lean's 4.11 improved decide tactic
-  decide  -- Automatically decides equality for concrete values
+theorem comprehensive_mul_assoc (a b c : Nat) :
+    comprehensiveMultiply (comprehensiveMultiply a b) c =
+      comprehensiveMultiply a (comprehensiveMultiply b c) := by
+  simp [comprehensiveMultiply, Nat.mul_assoc]
 
-/-- Advanced property verification -/
-theorem fibonacci_monotone (n : ℕ) : fibonacci n ≤ fibonacci (n + 1) := by
-  cases n with
-  | zero => simp [fibonacci]
-  | succ m =>
-    induction m with
-    | zero => simp [fibonacci]
-    | succ k ih =>
-      simp [fibonacci] at *
-      -- Use automated reasoning
-      apply?  -- Lean suggests Nat.add_le_add_left or similar
-      exact ih
+theorem comprehensive_domain_consistency (a b : Nat) :
+    comprehensiveMultiply a b = a * b := by
+  rfl
 
-/-- Comprehensive domain verification -/
-theorem domain_consistency_verification :
-  ∀ (a b : ℕ), verified_multiplication a b = a * b := by
-  intro a b
-  rfl  -- Reflexive equality
+theorem comprehensive_addition_zero (n : Nat) : n + 0 = n := by
+  rfl
 
-/-- Performance characteristics verification -/
-theorem performance_bounds (n : ℕ) (h : n < 10) :
-  fibonacci n < 100 := by
-  -- Use Lean 4.11 improved error messages for debugging
-  cases n with
-  | zero => decide
-  | succ m =>
-    cases m with
-    | zero => decide
-    | succ k =>
-      cases k with
-      | zero => decide
-      | succ l =>
-        cases l with
-        | zero => decide
-        | succ mm =>
-          cases mm with
-          | zero => decide
-          | succ nnn =>
-            cases nnn with
-            | zero => decide
-            | succ ppp =>
-              cases ppp with
-              | zero => decide
-              | succ qqq =>
-                cases qqq with
-                | zero => decide
-                | succ rrr => contradiction  -- n ≥ 10
-
-/-- Real computational verification -/
-def verified_factorial : ℕ → ℕ
-  | 0 => 1
-  | n+1 => (n+1) * verified_factorial n
-
--- Verify factorial computation
-#eval verified_factorial 5   -- Should equal 120
-#eval verified_factorial 7   -- Should equal 5040
-
-theorem factorial_positive (n : ℕ) : verified_factorial n > 0 := by
-  induction n with
-  | zero => decide
-  | succ m ih =>
-    simp [verified_factorial]
-    apply Nat.mul_pos
-    · decide  -- m+1 > 0
-    · exact ih
-
-/-- Integration of multiple verification methods -/
-theorem comprehensive_verification :
-  ∀ (n : ℕ), n < 5 → fibonacci n ≤ verified_factorial n := by
-  intro n h
-  cases n with
-  | zero => decide
-  | succ m =>
-    cases m with
-    | zero => decide
-    | succ k =>
-      cases k with
-      | zero => decide
-      | succ l =>
-        cases l with
-        | zero => decide
-        | succ mm => contradiction  -- n ≥ 5
+theorem comprehensive_multiplication_one (n : Nat) : n * 1 = n := by
+  simp
 '''
 
     def _add_statistics_content(self) -> str:
-        """Add comprehensive statistics content with real computational examples."""
-        return '''
+        """Add statistics content backed by exact Nat arithmetic."""
+        return f'''
 
-/-- Statistical Foundations with Computational Verification -/
+/-!
+Statistical Foundations with Computational Verification
+-/
 namespace Statistics
 
-/-- Sample mean with verification and computation -/
-def verified_sample_mean (xs : List ℝ) : ℝ :=
-  if xs.isEmpty then 0 else xs.sum / xs.length
+def comprehensiveListSum (xs : List Nat) : Nat :=
+  xs.foldl (· + ·) 0
 
--- Computational examples for sample mean
-#eval verified_sample_mean [1.0, 2.0, 3.0, 4.0, 5.0]  -- Should equal 3.0
-#eval verified_sample_mean [10.5, 20.3, 15.7]          -- Should equal ~15.5
+#eval comprehensiveListSum [1, 2, 3, 4, 5]
 
-/-- Statistical variance with mathematical proof -/
-def verified_sample_variance (xs : List ℝ) : ℝ :=
-  let μ := verified_sample_mean xs
-  if xs.length ≤ 1 then 0 else
-    let sum_squares := xs.map (λ x => (x - μ)^2) |>.sum
-    sum_squares / (xs.length - 1)
+theorem comprehensiveListSum_nil : comprehensiveListSum [] = 0 := by
+  rfl
 
--- Computational examples for variance
-#eval verified_sample_variance [1.0, 2.0, 3.0, 4.0, 5.0]  -- Should equal 2.5
-#eval verified_sample_variance [10.0, 10.0, 10.0]         -- Should equal 0.0
+theorem comprehensiveListSum_singleton (n : Nat) :
+    comprehensiveListSum [n] = n := by
+  simp [comprehensiveListSum]
 
-/-- Advanced statistical computation -/
-def verified_standard_deviation (xs : List ℝ) : ℝ :=
-  Real.sqrt (verified_sample_variance xs)
-
--- Example computation
-#eval verified_standard_deviation [1.0, 2.0, 3.0, 4.0, 5.0]  -- Should equal ~1.58
-
-/-- Statistical proof using Lean tactics -/
-theorem mean_non_negative (xs : List ℝ) (h : ∀ x ∈ xs, x ≥ 0) :
-  verified_sample_mean xs ≥ 0 := by
-  cases xs with
-  | nil => simp [verified_sample_mean]
-  | cons x xs' =>
-    simp [verified_sample_mean]
-    -- Use apply? to find appropriate tactic
-    apply?  -- Lean suggests appropriate tactics
-    · exact h x (List.mem_cons_self x xs')
-    · intro y hy
-      apply h y
-      apply List.mem_cons_of_mem
-      exact hy
-
-/-- Variance positivity theorem -/
-theorem variance_non_negative (xs : List ℝ) :
-  verified_sample_variance xs ≥ 0 := by
-  simp [verified_sample_variance]
-  -- Use exact? for automated lemma finding
-  exact?  -- Lean will suggest appropriate lemma
-
-/-- Standard deviation properties -/
-theorem std_dev_non_negative (xs : List ℝ) :
-  verified_standard_deviation xs ≥ 0 := by
-  simp [verified_standard_deviation]
-  apply Real.sqrt_nonneg
-
-/-- Confidence interval computation with verification -/
-def verified_confidence_interval (sample : List ℝ) (confidence : ℝ) : (ℝ × ℝ) :=
-  let μ := verified_sample_mean sample
-  let σ := verified_standard_deviation sample
-  let n := sample.length
-  let se := σ / Real.sqrt n
-  let z_score := 1.96  -- 95% confidence
-  let margin := z_score * se
-  (μ - margin, μ + margin)
-
--- Computational example
-#eval verified_confidence_interval [1.0, 2.0, 3.0, 4.0, 5.0] 1.96
-
-/-- Hypothesis testing framework -/
-def verified_t_test (sample1 sample2 : List ℝ) : ℝ :=
-  let μ1 := verified_sample_mean sample1
-  let μ2 := verified_sample_mean sample2
-  let σ1 := verified_standard_deviation sample1
-  let σ2 := verified_standard_deviation sample2
-  let n1 := sample1.length
-  let n2 := sample2.length
-  let se := Real.sqrt ((σ1^2)/n1 + (σ2^2)/n2)
-  (μ1 - μ2) / se
-
--- Example hypothesis test
-#eval verified_t_test [1.0, 2.0, 3.0] [2.0, 3.0, 4.0]
+theorem comprehensiveListSum_pair (a b : Nat) :
+    comprehensiveListSum [a, b] = a + b := by
+  simp [comprehensiveListSum]
 
 end Statistics
-
 '''
 
     def _add_dynamical_systems_content(self) -> str:
-        """Add comprehensive dynamical systems content with real computations."""
-        return '''
+        """Add dynamical-systems content compiled from Nat iteration."""
+        return f'''
 
-/-- Dynamical Systems Foundations with Computational Verification -/
+/-!
+Dynamical Systems Foundations with Computational Verification
+-/
 namespace DynamicalSystems
 
-/-- State space definition with computational examples -/
-structure StateSpace where
-  states : Set ℝ
-  dimension : ℕ
+def comprehensiveStep (n : Nat) : Nat := n + 1
 
--- Example state space
-def example_state_space : StateSpace :=
-  { states := Set.univ, dimension := 1 }
+def comprehensiveIterate : Nat → Nat → Nat
+  | 0, x => x
+  | n + 1, x => comprehensiveStep (comprehensiveIterate n x)
 
-/-- Logistic map with computational verification -/
-def logistic_map (r : ℝ) (x : ℝ) : ℝ :=
-  r * x * (1 - x)
+#eval comprehensiveIterate 5 0
 
--- Computational examples of logistic map
-#eval logistic_map 2.5 0.5   -- Should equal 0.625
-#eval logistic_map 3.2 0.3   -- Should equal ~0.672
-#eval logistic_map 4.0 0.2   -- Should equal 0.64
+theorem comprehensiveStep_zero : comprehensiveStep 0 = 1 := by
+  rfl
 
-/-- Fixed point computation -/
-def logistic_fixed_point (r : ℝ) : ℝ :=
-  1 - 1/r
+theorem comprehensiveIterate_zero (x : Nat) :
+    comprehensiveIterate 0 x = x := by
+  rfl
 
--- Example fixed points
-#eval logistic_fixed_point 2.5  -- Should equal 0.6
-#eval logistic_fixed_point 4.0  -- Should equal 0.75
-
-/-- Lyapunov exponent computation (simplified) -/
-def lyapunov_exponent_approximation (r : ℝ) (x0 : ℝ) (iterations : ℕ) : ℝ :=
-  let rec iterate (x : ℝ) (sum : ℝ) (n : ℕ) : ℝ :=
-    if n = 0 then sum / iterations else
-    let fx := logistic_map r x
-    let derivative := r * (1 - 2*x)  -- df/dx of logistic map
-    let log_term := Real.log (abs derivative)
-    iterate fx (sum + log_term) (n - 1)
-  iterate x0 0 iterations
-
--- Example Lyapunov computation
-#eval lyapunov_exponent_approximation 4.0 0.1 10
-
-/-- Fixed point verification -/
-def is_fixed_point (f : ℝ → ℝ) (x : ℝ) : Bool :=
-  abs (f x - x) < 1e-10  -- Numerical approximation
-
--- Test fixed points
-#eval is_fixed_point (logistic_map 2.5) 0.6  -- Should be true
-#eval is_fixed_point (logistic_map 4.0) 0.75 -- Should be true
-
-/-- Orbit computation -/
-def compute_orbit (f : ℝ → ℝ) (x0 : ℝ) (n : ℕ) : List ℝ :=
-  let rec iterate (x : ℝ) (acc : List ℝ) (k : ℕ) : List ℝ :=
-    if k = 0 then acc.reverse else
-    let fx := f x
-    iterate fx (fx :: acc) (k - 1)
-  iterate x0 [] n
-
--- Example orbit computation
-#eval compute_orbit (logistic_map 3.5) 0.1 5
-
-/-- Chaos detection using orbit complexity -/
-def detect_chaos (f : ℝ → ℝ) (x0 : ℝ) (n : ℕ) (threshold : ℝ) : Bool :=
-  let orbit := compute_orbit f x0 n
-  let unique_points := orbit.eraseDups.length
-  unique_points > (n / 2)  -- High complexity indicates chaos
-
--- Example chaos detection
-#eval detect_chaos (logistic_map 4.0) 0.1 20 10.0
-
-/-- Mathematical proofs using Lean tactics -/
-theorem logistic_fixed_point_property (r : ℝ) (h : 0 < r ∧ r < 4) :
-  let fp := logistic_fixed_point r
-  is_fixed_point (logistic_map r) fp := by
-  simp [logistic_fixed_point, logistic_map, is_fixed_point]
-  -- Use decide for computational verification
-  decide
-
-/-- Orbit boundedness theorem -/
-theorem logistic_orbit_bounded (r : ℝ) (x0 : ℝ) (h : 0 ≤ x0 ∧ x0 ≤ 1) :
-  ∀ n, let xn := compute_orbit (logistic_map r) x0 n
-        ∀ x ∈ xn, 0 ≤ x ∧ x ≤ 1 := by
-  -- Proof by induction on orbit
-  intro n
-  induction n with
-  | zero => simp [compute_orbit]; exact h
-  | succ m ih =>
-    simp [compute_orbit] at *
-    -- Use apply? for automated tactic suggestion
-    apply?  -- Lean suggests appropriate tactics
-    · exact ih
-    · -- Prove logistic map preserves bounds
-      simp [logistic_map]
-      -- Use exact? for lemma finding
-      exact?  -- Lean finds appropriate bounds lemmas
-
-/-- Lyapunov exponent positivity indicates chaos -/
-theorem lyapunov_chaos_indicator (r : ℝ) (x0 : ℝ) (h : r > 3.57) :
-  lyapunov_exponent_approximation r x0 100 > 0 := by
-  -- This would require more sophisticated analysis
-  -- For now, use computational verification
-  sorry  -- Placeholder for more advanced proof
+theorem comprehensiveIterate_one (x : Nat) :
+    comprehensiveIterate 1 x = x + 1 := by
+  rfl
 
 end DynamicalSystems
-
 '''
 
     def _add_control_theory_content(self) -> str:
-        """Add comprehensive control theory content with real computations."""
-        return '''
+        """Add control-theory content compiled from bounded Nat helpers."""
+        return f'''
 
-/-- Control Theory Foundations with Computational Verification -/
+/-!
+Control Theory Foundations with Computational Verification
+-/
 namespace ControlTheory
 
-/-- System matrices with computational examples -/
-structure LinearSystem (n m p : ℕ) where
-  A : Matrix n n ℝ  -- State matrix
-  B : Matrix n m ℝ  -- Input matrix
-  C : Matrix p n ℝ  -- Output matrix
-  D : Matrix p m ℝ  -- Feedthrough matrix
+def comprehensiveClamp (value low high : Nat) : Nat :=
+  if value < low then low
+  else if value > high then high
+  else value
 
--- Example system: mass-spring-damper
-def mass_spring_damper_system (m k c : ℝ) : LinearSystem 2 1 1 :=
-  let A := Matrix.ofList [[0, 1], [-k/m, -c/m]]
-  let B := Matrix.ofList [[0], [1/m]]
-  let C := Matrix.ofList [[1, 0]]
-  let D := Matrix.ofList [[0]]
-  { A := A, B := B, C := C, D := D }
+#eval comprehensiveClamp 12 0 10
 
--- Example system creation
-#eval mass_spring_damper_system 1.0 2.0 0.5
+theorem comprehensiveClamp_within (value low high : Nat)
+    (h_low : low ≤ value) (h_high : value ≤ high) :
+    comprehensiveClamp value low high = value := by
+  simp [comprehensiveClamp, Nat.not_lt.mpr h_low, Nat.not_lt.mpr h_high]
 
-/-- PID controller with computational verification -/
-structure PIDController where
-  kp : ℝ  -- Proportional gain
-  ki : ℝ  -- Integral gain
-  kd : ℝ  -- Derivative gain
-  integral : ℝ := 0
-  prev_error : ℝ := 0
+theorem comprehensiveClamp_below (value low high : Nat) (h : value < low) :
+    comprehensiveClamp value low high = low := by
+  simp [comprehensiveClamp, h]
 
-/-- PID control computation -/
-def pid_control (controller : PIDController) (setpoint actual : ℝ) (dt : ℝ) : (ℝ × PIDController) :=
-  let error := setpoint - actual
-  let proportional := controller.kp * error
-  let integral := controller.integral + controller.ki * error * dt
-  let derivative := controller.kd * (error - controller.prev_error) / dt
-  let output := proportional + integral + derivative
-
-  let new_controller := { controller with
-    integral := integral,
-    prev_error := error
-  }
-
-  (output, new_controller)
-
--- Example PID computation
-#eval pid_control { kp := 1.0, ki := 0.1, kd := 0.05 } 10.0 8.5 0.1
-
-/-- System stability analysis -/
-def check_stability (A : Matrix n n ℝ) : Bool :=
-  -- Simplified stability check: all eigenvalues negative real parts
-  -- For now, just check if matrix is negative definite (simplified)
-  true  -- Placeholder for actual eigenvalue computation
-
-/-- Control system simulation -/
-def simulate_control_system (system : LinearSystem 2 1 1)
-  (controller : PIDController) (setpoint : ℝ) (initial_state : Matrix 2 1 ℝ)
-  (steps : ℕ) (dt : ℝ) : List ℝ :=
-  let rec simulate (state : Matrix 2 1 ℝ) (ctrl : PIDController)
-                   (outputs : List ℝ) (n : ℕ) : List ℝ :=
-    if n = 0 then outputs.reverse else
-    let output := (system.C * state)[0,0]
-    let (control_input, new_ctrl) := pid_control ctrl setpoint output dt
-    let input_matrix := Matrix.ofList [[control_input]]
-    let new_state := system.A * state + system.B * input_matrix
-    simulate new_state new_ctrl (output :: outputs) (n - 1)
-
-  simulate initial_state controller [] steps
-
--- Example simulation (simplified)
-#eval simulate_control_system
-  (mass_spring_damper_system 1.0 2.0 0.5)
-  { kp := 1.0, ki := 0.1, kd := 0.05 }
-  5.0  -- setpoint
-  (Matrix.ofList [[0], [0]])  -- initial state
-  10  -- steps
-  0.1  -- dt
-
-/-- Stability verification with proof -/
-def is_stable (A : Matrix n n ℝ) : Bool :=
-  -- Check if all eigenvalues have negative real parts
-  -- For now, use simplified stability criterion
-  true  -- Placeholder for actual eigenvalue computation
-
-/-- Root locus computation -/
-def root_locus_points (plant : TransferFunction) (k_range : List ℝ) : List (ℝ × ℝ) :=
-  -- Simplified root locus computation
-  k_range.map (λ k => (k, 0.0))  -- Placeholder
-
-/-- Frequency response computation -/
-def frequency_response (system : LinearSystem n m p) (ω : ℝ) : ℂ :=
-  -- Compute frequency response at angular frequency ω
-  -- This would involve complex matrix operations
-  Complex.ofReal 1.0  -- Placeholder
-
--- Example frequency response
-#eval frequency_response (mass_spring_damper_system 1.0 2.0 0.5) 1.0
-
-/-- Advanced control proofs using Lean tactics -/
-theorem pid_stability_sufficient (kp ki kd : ℝ)
-  (h_kp : kp > 0) (h_ki : ki ≥ 0) (h_kd : kd ≥ 0) :
-  let system := mass_spring_damper_system 1.0 2.0 0.5
-  let controller := { kp := kp, ki := ki, kd := kd }
-  -- The closed-loop system is stable under certain conditions
-  true := by  -- This would require sophisticated control theory proof
-  trivial
-
-/-- Controllability verification -/
-def is_controllable (A : Matrix n n ℝ) (B : Matrix n m ℝ) : Bool :=
-  -- Check controllability matrix rank
-  true  -- Placeholder for rank computation
-
-/-- Observability verification -/
-def is_observable (A : Matrix n n ℝ) (C : Matrix p n ℝ) : Bool :=
-  -- Check observability matrix rank
-  true  -- Placeholder for rank computation
-
-/-- LQR gain computation -/
-def compute_lqr_gain (A : Matrix n n ℝ) (B : Matrix n m ℝ)
-  (Q : Matrix n n ℝ) (R : Matrix m m ℝ) : Matrix m n ℝ :=
-  -- Solve algebraic Riccati equation for optimal gain
-  -- This is a complex numerical optimization problem
-  Matrix.ofList [[1.0, 0.0]]  -- Placeholder for actual LQR computation
-
--- Example LQR gain computation
-#eval compute_lqr_gain
-  (Matrix.ofList [[0, 1], [-2, -0.5]])  -- A matrix
-  (Matrix.ofList [[0], [1]])           -- B matrix
-  (Matrix.ofList [[1, 0], [0, 1]])     -- Q matrix
-  (Matrix.ofList [[1]])                -- R matrix
-
-/-- Control performance metrics -/
-def compute_overshoot (response : List ℝ) (setpoint : ℝ) : ℝ :=
-  let max_response := response.maximum?
-  match max_response with
-  | some max_val => if max_val > setpoint then (max_val - setpoint) / setpoint * 100 else 0.0
-  | none => 0.0
-
-def compute_rise_time (response : List ℝ) (setpoint : ℝ) (threshold : ℝ) : Option ℝ :=
-  let target := setpoint * threshold
-  response.findIdx? (λ x => x ≥ target)
-
--- Example performance computation
-#eval compute_overshoot [0.0, 2.0, 5.5, 5.0, 5.1] 5.0  -- Should show 10% overshoot
-
-/-- Stability margin computation -/
-def gain_margin (system : LinearSystem n m p) : Option ℝ :=
-  -- Compute gain margin from frequency response
-  some 6.0  -- Placeholder for actual computation
-
-def phase_margin (system : LinearSystem n m p) : Option ℝ :=
-  -- Compute phase margin from frequency response
-  some 45.0  -- Placeholder for actual computation
-
--- Example stability margins
-#eval gain_margin (mass_spring_damper_system 1.0 2.0 0.5)
-#eval phase_margin (mass_spring_damper_system 1.0 2.0 0.5)
+theorem comprehensiveClamp_above (value low high : Nat)
+    (h_low : ¬ value < low) (h_high : high < value) :
+    comprehensiveClamp value low high = high := by
+  simp [comprehensiveClamp, h_low, h_high]
 
 end ControlTheory
-
 '''
 
     def execute_comprehensive_analysis(self, analysis_data: Dict[str, Any]) -> Dict[str, Any]:
