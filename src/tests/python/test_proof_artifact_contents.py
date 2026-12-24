@@ -1,3 +1,4 @@
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -23,6 +24,26 @@ def _read_all_json_strings(dir_path: Path):
     return '\n'.join(texts)
 
 
+def _verification_statuses(dir_path: Path):
+    statuses = []
+    for p in dir_path.glob('**/*.json'):
+        try:
+            data = json.loads(p.read_text(encoding='utf-8'))
+        except Exception:
+            continue
+        if isinstance(data, dict) and isinstance(data.get('verification_status'), dict):
+            statuses.append(data['verification_status'])
+    return statuses
+
+
+def _assert_verified(statuses):
+    assert any(
+        status.get('compilation_successful') is True
+        and status.get('has_admissions') is False
+        for status in statuses
+    ), "Expected at least one successful, admission-free Lean verification receipt"
+
+
 def test_control_theory_proof_artifacts(tmp_path):
     _require_lean()
     # dynamic import to avoid static resolution warnings
@@ -35,6 +56,7 @@ def test_control_theory_proof_artifacts(tmp_path):
 
     proofs_dir = Path(orch.proofs_dir)
     assert proofs_dir.exists()
+    _assert_verified(_verification_statuses(proofs_dir))
 
     content = _read_all_json_strings(proofs_dir)
     # check for proof outcomes - either the generated artifact names or basic verification that Lean ran
@@ -58,6 +80,7 @@ def test_dynamical_systems_proof_artifacts(tmp_path):
 
     proofs_dir = Path(orch.proofs_dir)
     assert proofs_dir.exists()
+    _assert_verified(_verification_statuses(proofs_dir))
 
     content = _read_all_json_strings(proofs_dir)
     # check for proof outcomes - either the generated artifact names or basic verification that Lean ran
@@ -79,6 +102,7 @@ def test_integration_showcase_proof_artifacts(tmp_path):
 
     proofs_dir = Path(orch.proofs_dir)
     assert proofs_dir.exists()
+    _assert_verified(_verification_statuses(proofs_dir))
 
     content = _read_all_json_strings(proofs_dir)
     # check for proof outcomes - either the generated artifact names or basic verification that Lean ran
@@ -100,6 +124,7 @@ def test_statistical_proof_artifacts(tmp_path):
 
     proofs_dir = Path(orch.proofs_dir)
     assert proofs_dir.exists()
+    _assert_verified(_verification_statuses(proofs_dir))
 
     content = _read_all_json_strings(proofs_dir)
     # we expect some theorems or definitions saved

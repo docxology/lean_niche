@@ -14,6 +14,7 @@ from ..visualization.visualization import (
     DynamicalSystemsVisualizer,
     create_visualization_gallery,
 )
+from .safe_math import compile_function
 
 @click.group()
 @click.option('--output-dir', default='visualizations', help='Output directory for visualizations')
@@ -39,9 +40,8 @@ def plot_function(ctx, function, domain, title, output):
         domain_parts = domain.split(',')
         domain_min, domain_max = float(domain_parts[0]), float(domain_parts[1])
 
-        # Create function from string
-        def f(x):
-            return eval(function, {"__builtins__": {}}, {"x": x})
+        # Build a validated callable from the bounded expression grammar
+        f = compile_function(function)
 
         # Create visualizer and plot
         viz = MathematicalVisualizer()
@@ -53,6 +53,7 @@ def plot_function(ctx, function, domain, title, output):
 
     except Exception as e:
         click.echo(f"❌ Error plotting function: {e}", err=True)
+        ctx.exit(1)
 
 @cli.command()
 @click.option('--data', help='JSON file containing data array')
@@ -67,7 +68,7 @@ def analyze_data(ctx, data, output):
                 data_list = json.load(f)
         else:
             click.echo("Please provide data file with --data option", err=True)
-            return
+            ctx.exit(1)
 
         # Perform analysis
         analyzer = StatisticalAnalyzer()
@@ -82,11 +83,12 @@ def analyze_data(ctx, data, output):
         click.echo(f"   Max: {analysis['max']:.4f}")
 
         if output:
-            report = analyzer.create_analysis_report(data_list, output)
+            report = analyzer.create_analysis_report(data_list, save_path=output)
             click.echo(f"📄 Detailed report saved to: {output}")
 
     except Exception as e:
         click.echo(f"❌ Error analyzing data: {e}", err=True)
+        ctx.exit(1)
 
 @cli.command()
 @click.option('--matrix-file', help='JSON file containing adjacency matrix')
@@ -97,7 +99,7 @@ def visualize_network(ctx, matrix_file, output):
     try:
         if not matrix_file:
             click.echo("Please provide matrix file with --matrix-file option", err=True)
-            return
+            ctx.exit(1)
 
         # Load matrix
         with open(matrix_file, 'r') as f:
@@ -116,15 +118,18 @@ def visualize_network(ctx, matrix_file, output):
 
     except Exception as e:
         click.echo(f"❌ Error visualizing network: {e}", err=True)
+        ctx.exit(1)
 
 @cli.command()
-def gallery():
+@click.pass_context
+def gallery(ctx):
     """Create a comprehensive visualization gallery"""
     try:
         create_visualization_gallery()
         click.echo("🎨 Visualization gallery created successfully!")
     except Exception as e:
         click.echo(f"❌ Error creating gallery: {e}", err=True)
+        ctx.exit(1)
 
 @cli.command()
 @click.option('--format', type=click.Choice(['json', 'csv', 'txt']),
@@ -165,6 +170,7 @@ def export_examples(ctx, format, output):
 
     except Exception as e:
         click.echo(f"❌ Error exporting examples: {e}", err=True)
+        ctx.exit(1)
 
 @cli.command()
 def info():

@@ -24,6 +24,13 @@ from rich.progress import Progress
 import warnings
 import traceback
 
+try:
+    from ..utils.safe_math import compile_function
+except ImportError:  # pragma: no cover - allow direct script execution
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    from src.python.utils.safe_math import compile_function
+
 console = Console()
 
 
@@ -1032,8 +1039,7 @@ def main():
 
     elif args.function:
         # Analyze specific function
-        def func(x):
-            return eval(args.function, {"__builtins__": {}, "np": np, "x": x})
+        func = compile_function(args.function)
 
         domain = tuple(map(float, args.domain.split(',')))
 
