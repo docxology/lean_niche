@@ -25,6 +25,15 @@ def test_packaged_plot_rejects_unsafe_expression():
     mock_viz.return_value.plot_function.assert_not_called()
 
 
+def test_packaged_plot_supports_vectorised_function():
+    result = CliRunner().invoke(
+        packaged_plot_function,
+        ['--function', 'sin(x)', '--domain', '0,3'],
+    )
+    assert result.exit_code == 0, result.output
+    assert 'Function plot created' in result.output
+
+
 def test_utils_plot_success_returns_zero():
     runner = CliRunner()
     with patch('src.python.utils.cli.MathematicalVisualizer') as mock_viz:
@@ -75,6 +84,62 @@ def test_utils_analyze_data_success(tmp_path):
     )
     assert result.exit_code == 0, result.output
     assert output_file.exists()
+
+
+def test_utils_analyze_data_relative_output_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    data_file = tmp_path / 'data.json'
+    data_file.write_text(json.dumps([1.0, 2.0, 3.0, 4.0]))
+    result = CliRunner().invoke(
+        utils_cli,
+        ['analyze-data', '--data', str(data_file), '--output', 'reports/relative.txt'],
+    )
+    assert result.exit_code == 0, result.output
+    report = tmp_path / 'reports' / 'relative.txt'
+    assert report.exists()
+    assert str(report.resolve()) in result.output
+
+
+def test_utils_plot_function_respects_output_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(
+        utils_cli,
+        [
+            '--output-dir', 'custom_out',
+            'plot-function',
+            '--function', 'sin(x)',
+            '--domain', '0,3',
+            '--output', 'sine.png',
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / 'custom_out' / 'sine.png').exists()
+    assert 'custom_out/sine.png' in result.output
+
+
+def test_utils_visualize_network_respects_output_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    matrix_file = tmp_path / 'matrix.json'
+    matrix_file.write_text(json.dumps([[0, 1], [1, 0]]))
+    result = CliRunner().invoke(
+        utils_cli,
+        [
+            '--output-dir', 'network_out',
+            'visualize-network',
+            '--matrix-file', str(matrix_file),
+            '--output', 'graph.png',
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / 'network_out' / 'graph.png').exists()
+
+
+def test_utils_gallery_respects_output_dir():
+    with patch('src.python.utils.cli.create_visualization_gallery') as mock_gallery:
+        result = CliRunner().invoke(utils_cli, ['--output-dir', 'gallery_out', 'gallery'])
+    assert result.exit_code == 0, result.output
+    mock_gallery.assert_called_once()
+    assert mock_gallery.call_args.kwargs['output_dir'].name == 'gallery_out'
 
 
 def test_utils_analyze_data_invalid_file_fails(tmp_path):

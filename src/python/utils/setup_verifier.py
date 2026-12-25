@@ -202,7 +202,8 @@ class SetupVerifier:
         required_files = [
             "__init__.py",
             "cli.py",
-            "visualization.py"
+            "visualization/__init__.py",
+            "core/lean_runner.py",
         ]
 
         all_present = True

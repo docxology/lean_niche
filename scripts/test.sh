@@ -74,21 +74,33 @@ test_lean_module() {
     local test_name="$2"
 
     # Use Lake to build and test the project
-    run_test "$test_name compilation" "lake build" "Build completed successfully"
+    run_test "$test_name compilation" "lake --wfail build" ""
 }
 
 # Test Lean file compilation directly
 test_lean_file_compilation() {
     print_status "Testing individual Lean file compilation..."
 
+    # Compile the supported entry points through the Lake environment. Retained
+    # drafts outside the default Lake targets are documented separately.
+    local lean_files=(
+        "src/lean/LeanNiche.lean"
+        "src/lean/core/Main.lean"
+        "src/tests/lean/TestSuite.lean"
+        "FloatCounterexamples.lean"
+    )
+
     local compile_errors=0
     local total_files=0
 
-    for file in $(find src -name "*.lean" -type f); do
+    for file in "${lean_files[@]}"; do
         total_files=$((total_files + 1))
         print_status "Testing compilation: $file"
 
-        if lean "$file" 2>&1 | grep -q "error:"; then
+        if [ ! -f "$file" ]; then
+            print_error "  ✗ Missing Lean file: $file"
+            compile_errors=$((compile_errors + 1))
+        elif lake env lean "$file" 2>&1 | grep -q "error:"; then
             print_error "  ✗ Compilation failed: $file"
             compile_errors=$((compile_errors + 1))
         else
@@ -113,23 +125,37 @@ test_lean_imports() {
     local import_errors=0
     local total_imports=0
 
-    for file in $(find src -name "*.lean" -type f); do
-        local imports=$(grep "^import " "$file" | sed 's/import //g' || true)
+    local lean_files=(
+        "src/lean/LeanNiche.lean"
+        "src/lean/core/Main.lean"
+        "src/tests/lean/TestSuite.lean"
+    )
+
+    for file in "${lean_files[@]}"; do
+        [ -f "$file" ] || continue
+        local imports=$(grep "^import " "$file" | sed 's/^import //' || true)
 
         if [ -n "$imports" ]; then
             print_status "Checking imports in: $file"
-            echo "$imports" | while read -r import; do
-                total_imports=$((total_imports + 1))
+            while read -r import; do
+                [ -n "$import" ] || continue
+                # Toolchain modules are provided by Lean, not the project tree.
+                case "$import" in
+                    Lean|Std|Mathlib|Mathlib.*)
+                        continue
+                        ;;
+                esac
 
-                # Check if imported module exists
-                local module_path="src/lean/${import}.lean"
+                total_imports=$((total_imports + 1))
+                local module_path="src/lean/$(printf '%s' "$import" | tr '.' '/').lean"
+
                 if [ ! -f "$module_path" ]; then
                     print_error "  ✗ Missing module: $import (expected: $module_path)"
                     import_errors=$((import_errors + 1))
                 else
                     print_success "  ✓ Found module: $import"
                 fi
-            done
+            done <<< "$imports"
         fi
     done
 
@@ -233,9 +259,9 @@ test_signal_processing_module() {
 test_integration() {
     print_status "Running integration tests..."
 
-    run_test "Full project build" "lake build" "Build completed successfully"
+    run_test "Full project build" "lake --wfail build" ""
 
-    run_test "Main executable" "lake exe lean_niche" "Test Suite Complete"
+    run_test "Main executable" "lake exe test_suite" "LeanNiche"
 }
 
 # Performance tests
@@ -244,7 +270,7 @@ test_performance() {
 
     # Test build time
     local start_time=$(date +%s)
-    lake build > /dev/null 2>&1
+    lake --wfail build > /dev/null 2>&1
     local end_time=$(date +%s)
     local build_time=$((end_time - start_time))
 
@@ -259,7 +285,7 @@ test_performance() {
 
     # Test execution time
     start_time=$(date +%s)
-    timeout 30 lake exe lean_niche > /dev/null 2>&1
+    timeout 30 lake exe test_suite > /dev/null 2>&1
     end_time=$(date +%s)
     local exec_time=$((end_time - start_time))
 
@@ -278,7 +304,7 @@ test_coverage() {
     print_status "Analyzing test coverage..."
 
     # Count total theorems and definitions
-    local lean_files=$(find src tests -name "*.lean" -type f)
+    local lean_files=$(find src/lean src/tests/lean -name "*.lean" -type f)
     local total_items=0
 
     for file in $lean_files; do
@@ -304,10 +330,10 @@ test_dependencies() {
     print_status "Testing dependencies..."
 
     # Test that Lake can resolve and build dependencies
-    run_test "Lake dependency resolution" "lake update" "info: toolchain not updated"
+    run_test "Lake dependency resolution" "lake update" ""
 
     # Test that the main executable runs (which implies dependencies are working)
-    run_test "Project dependencies" "lake exe lean_niche" "LeanNiche"
+    run_test "Project dependencies" "lake exe test_suite" "LeanNiche"
 }
 
 # Main test runner

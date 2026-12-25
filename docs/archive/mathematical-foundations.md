@@ -959,7 +959,7 @@ graph TB
 ## 📖 Navigation
 
 **Core Documentation:**
-- [🏠 Documentation Index](../docs/index.md) - Main documentation hub
+- [🏠 Documentation Index](../index.md) - Main documentation hub
 - [🏗️ Architecture](./architecture.md) - System design and components
 - [🔍 API Reference](./api-reference.md) - Module and function documentation
 - [🎯 Examples & Tutorials](./examples.md) - Step-by-step guides

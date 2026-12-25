@@ -674,7 +674,7 @@ end TestingStrategy
 ## 📖 Navigation
 
 **Related Documentation:**
-- [🏠 Documentation Index](../docs/index.md) - Main documentation hub
+- [🏠 Documentation Index](../index.md) - Main documentation hub
 - [📚 Lean 4 Overview](./lean-overview.md) - General Lean documentation
 - [📚 Mathematical Foundations](./mathematical-foundations.md) - Core mathematical concepts
 - [🔍 API Reference](./api-reference.md) - Complete module documentation

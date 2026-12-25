@@ -13,7 +13,9 @@ from __future__ import annotations
 import ast
 import math
 import operator
-from typing import Callable, Dict, Iterable, Mapping
+from typing import Callable, Iterable, Mapping
+
+import numpy as np
 
 __all__ = ["UnsafeExpressionError", "compile_function"]
 
@@ -28,27 +30,29 @@ _ALLOWED_CONSTANTS: Mapping[str, float] = {
     "tau": math.tau,
 }
 
+# NumPy ufuncs keep the documented names usable for both scalars and arrays,
+# which the plotting helpers rely on.
 _ALLOWED_FUNCTIONS: Mapping[str, Callable[..., float]] = {
-    "abs": abs,
-    "acos": math.acos,
-    "asin": math.asin,
-    "atan": math.atan,
-    "ceil": math.ceil,
-    "cos": math.cos,
-    "cosh": math.cosh,
-    "exp": math.exp,
-    "floor": math.floor,
-    "log": math.log,
-    "log10": math.log10,
-    "ln": math.log,
-    "max": max,
-    "min": min,
-    "pow": pow,
-    "sin": math.sin,
-    "sinh": math.sinh,
-    "sqrt": math.sqrt,
-    "tan": math.tan,
-    "tanh": math.tanh,
+    "abs": np.abs,
+    "acos": np.arccos,
+    "asin": np.arcsin,
+    "atan": np.arctan,
+    "ceil": np.ceil,
+    "cos": np.cos,
+    "cosh": np.cosh,
+    "exp": np.exp,
+    "floor": np.floor,
+    "log": np.log,
+    "log10": np.log10,
+    "ln": np.log,
+    "max": np.maximum,
+    "min": np.minimum,
+    "pow": np.power,
+    "sin": np.sin,
+    "sinh": np.sinh,
+    "sqrt": np.sqrt,
+    "tan": np.tan,
+    "tanh": np.tanh,
 }
 
 _BINARY_OPERATORS: Mapping[type, Callable[[float, float], float]] = {
@@ -169,7 +173,7 @@ def compile_function(expression: str) -> Callable[[float], float]:
 
     def evaluate(value: float) -> float:
         result = _evaluate(body, {variable: value})
-        if isinstance(result, (int, float)):
+        if np.isscalar(result):
             return float(result)
         return result
 

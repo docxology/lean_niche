@@ -14,12 +14,13 @@
 
 | Script | Delegates to | Notes |
 |--------|--------------|-------|
-| `build.sh` | `lake clean`, `lake update`, `lake build`, `lake exe lean_niche`, `lean` | Multi-target (`clean\|update\|build\|test\|docs\|analyze\|perf\|verify\|lean\|all`); shell-level orchestration only |
-| `test.sh` | `lake build`, `lean` | Lean-only suite; Python tests run via pytest, not this script |
-| `analyze.sh` | inline `find`/`wc`/`grep`/`lean` reporting | Metrics/reporting; no src module yet |
+| `build.sh` | `lake clean`, `lake update`, `lake --wfail build`, `lake exe test_suite`, `lake env lean` | Multi-target (`clean\|update\|build\|test\|docs\|analyze\|perf\|verify\|lean\|all`); shell-level orchestration only |
+| `test.sh` | `lake --wfail build`, `lake exe test_suite`, `lake env lean` | Lean-only suite; Python tests run via pytest, not this script |
+| `analyze.sh` | inline `find`/`wc`/`grep`/`lake env lean` reporting | Metrics/reporting; no src module yet |
 | `docs.sh` | `find` and `wc` source inventory | Writes `outputs/documentation/code_metrics.md` |
 | `verify_setup.py` | `src/python/utils/setup_verifier.py` (`SetupVerifier`) | Sanctioned role: environment check; logic moved out of the script 2026-09 |
-| `verify_lean_proofs.py` | `lean` (logic currently inline) | Legacy deviation: verification logic not yet migrated to `src/` |
+| `verify_lean_proofs.py` | `lake env lean` (logic currently inline) | Legacy deviation: verification logic not yet migrated to `src/` |
+| `check_docs_links.py` | `src/python/utils/docs_links.py` (`check_docs_links`) | Thin orchestrator for documentation link validation |
 
 ## Gotchas
 

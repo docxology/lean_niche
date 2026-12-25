@@ -47,8 +47,9 @@ class TestSourceChecks:
 
     def test_python_files_complete(self, verifier, tmp_path):
         pydir = tmp_path / "src" / "python"
-        pydir.mkdir(parents=True)
-        for name in ("__init__.py", "cli.py", "visualization.py"):
+        (pydir / "visualization").mkdir(parents=True)
+        (pydir / "core").mkdir(parents=True)
+        for name in ("__init__.py", "cli.py", "visualization/__init__.py", "core/lean_runner.py"):
             (pydir / name).write_text("")
         assert verifier.verify_python_files() is True
 
