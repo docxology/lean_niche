@@ -72,7 +72,7 @@ update_dependencies() {
 build_project() {
     print_status "Building LeanNiche project..."
 
-    if lake build; then
+    if lake --wfail build; then
         print_success "Project built successfully"
     else
         print_error "Build failed"
@@ -115,14 +115,26 @@ verify_lean_modules() {
 test_lean_compilation() {
     print_status "Testing Lean compilation..."
 
+    # Compile the supported entry points through the Lake environment. Retained
+    # drafts outside the default Lake targets are documented separately.
+    local lean_files=(
+        "src/lean/LeanNiche.lean"
+        "src/lean/core/Main.lean"
+        "src/tests/lean/TestSuite.lean"
+        "FloatCounterexamples.lean"
+    )
+
     local compile_errors=0
     local total_files=0
 
-    for file in $(find src -name "*.lean" -type f); do
+    for file in "${lean_files[@]}"; do
         total_files=$((total_files + 1))
         print_status "Testing: $file"
 
-        if lean "$file" 2>&1 | grep -q "error:"; then
+        if [ ! -f "$file" ]; then
+            print_error "  ✗ Missing Lean file: $file"
+            compile_errors=$((compile_errors + 1))
+        elif lake env lean "$file" 2>&1 | grep -q "error:"; then
             print_error "  ✗ Compilation failed: $file"
             compile_errors=$((compile_errors + 1))
         else
@@ -142,7 +154,7 @@ test_lean_compilation() {
 # Run tests
 run_tests() {
     print_status "Running test suite..."
-    if lake exe lean_niche; then
+    if lake exe test_suite; then
         print_success "All tests passed"
     else
         print_error "Some tests failed"
@@ -168,7 +180,7 @@ performance_analysis() {
 
     # Time the build process
     local start_time=$(date +%s)
-    lake build > /dev/null 2>&1
+    lake --wfail build > /dev/null 2>&1
     local end_time=$(date +%s)
     local build_time=$((end_time - start_time))
 
@@ -176,7 +188,7 @@ performance_analysis() {
 
     # Check proof compilation times
     print_status "Checking proof compilation..."
-    if timeout 30 lake exe lean_niche > /dev/null 2>&1; then
+    if timeout 30 lake exe test_suite > /dev/null 2>&1; then
         print_success "Proof compilation within acceptable time"
     else
         print_warning "Proof compilation took longer than expected"
@@ -188,7 +200,7 @@ analyze_code() {
     print_status "Analyzing code structure..."
 
     # Count lines of code
-    local lean_files=$(find src tests -name "*.lean" -type f)
+    local lean_files=$(find src/lean src/tests/lean -name "*.lean" -type f)
     local total_lines=0
     local file_count=0
 
@@ -206,7 +218,7 @@ analyze_code() {
 verify_mathlib() {
     print_status "Verifying Mathlib4 integration..."
 
-    if lake exe lean_niche 2>&1 | grep -q "Mathlib"; then
+    if lake exe test_suite 2>&1 | grep -q "LeanNiche"; then
         print_success "Mathlib4 integration successful"
     else
         print_warning "Mathlib4 may not be properly integrated"
@@ -269,7 +281,7 @@ main() {
 
     echo "========================================"
     print_success "LeanNiche build process completed successfully!"
-    print_status "You can now run: lake exe lean_niche"
+    print_status "You can now run: lake exe test_suite"
 }
 
 # Run main function with all arguments

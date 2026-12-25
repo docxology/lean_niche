@@ -603,7 +603,7 @@ graph TB
 ## 📖 Navigation
 
 **Related Documentation:**
-- [🏠 Documentation Index](../docs/index.md) - Main documentation hub
+- [🏠 Documentation Index](../index.md) - Main documentation hub
 - [📚 Mathematical Foundations](./mathematical-foundations.md) - Core mathematical concepts
 - [🔍 API Reference](./api-reference.md) - Detailed module documentation
 - [🚀 Deployment Guide](./deployment.md) - Installation and setup

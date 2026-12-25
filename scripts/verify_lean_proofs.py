@@ -9,9 +9,23 @@ providing accurate results that reflect the true state of mathematical proofs.
 import subprocess
 import json
 import os
+import re
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_SORRY_WARNING = re.compile(r"declaration uses [`'\"]?sorry")
+_SORRY_LINE = re.compile(r":(\d+):\d+:\s*warning: declaration uses [`'\"]?sorry")
+
+
+def _lean_command(abs_path: str) -> tuple[list[str], str]:
+    """Return the Lean command and working directory for project-aware checks."""
+    lake = shutil.which("lake")
+    if lake:
+        return [lake, "env", "lean", abs_path], str(_REPO_ROOT)
+    return ["lean", abs_path], os.path.dirname(abs_path)
 
 
 def run_lean_verification(lean_file_path: str) -> dict:
@@ -33,6 +47,7 @@ def run_lean_verification(lean_file_path: str) -> dict:
     if not os.path.exists(abs_path):
         return {
             "success": False,
+            "has_admissions": False,
             "error": f"File not found: {abs_path}",
             "theorems_proven": [],
             "definitions_created": [],
@@ -42,26 +57,32 @@ def run_lean_verification(lean_file_path: str) -> dict:
                 "total_warnings": 0,
                 "success_rate": 0,
                 "compilation_successful": False,
-                "verification_complete": False
+                "verification_complete": False,
+                "has_admissions": False
             }
         }
 
     try:
-        # Run Lean compiler with strict error checking
+        # Run Lean in the project's Lake environment so LeanNiche imports resolve.
+        command, working_directory = _lean_command(abs_path)
         result = subprocess.run(
-            ["lean", abs_path],
+            command,
             capture_output=True,
             text=True,
-            cwd=os.path.dirname(abs_path)
+            cwd=working_directory
         )
 
+        combined_output = f"{result.stdout}\n{result.stderr}"
+        has_admissions = bool(_SORRY_WARNING.search(combined_output))
+
         # Parse the Lean file to extract theorems and definitions ONLY IF compilation succeeded
-        if result.returncode == 0:
+        if result.returncode == 0 and not has_admissions:
             # Compilation succeeded - extract real theorems and definitions
             theorems, definitions = parse_lean_file(abs_path)
 
             return {
                 "success": True,
+                "has_admissions": False,
                 "theorems_proven": theorems,  # Only real theorems that actually exist
                 "definitions_created": definitions,  # Only real definitions that actually exist
                 "examples_verified": [],
@@ -80,39 +101,85 @@ def run_lean_verification(lean_file_path: str) -> dict:
                     "total_warnings": 0,
                     "success_rate": 100 if theorems else 0,  # Honest success rate
                     "compilation_successful": True,
-                    "verification_complete": True
+                    "verification_complete": True,
+                    "has_admissions": False
                 },
                 "stdout": result.stdout,
                 "stderr": result.stderr,
                 "execution_time": 0.0
             }
-        else:
-            # Compilation failed - return honest failure results
+
+        if result.returncode == 0 and has_admissions:
+            # Compiler exit code is zero for sorry warnings, so treat admissions as
+            # unproven rather than reporting them as verified.
+            theorems, definitions = parse_lean_file(abs_path)
+            admitted_lines = {
+                int(match.group(1))
+                for line in combined_output.splitlines()
+                for match in [_SORRY_LINE.search(line)]
+                if match
+            }
+            proven = [
+                theorem for theorem in theorems
+                if int(theorem["line"]) not in admitted_lines
+            ]
             return {
                 "success": False,
-                "theorems_proven": [],  # No theorems if compilation fails
-                "definitions_created": [],  # No definitions if compilation fails
+                "has_admissions": True,
+                "theorems_proven": proven,
+                "definitions_created": definitions,
+                "admitted_theorems": [
+                    theorem for theorem in theorems
+                    if int(theorem["line"]) in admitted_lines
+                ],
                 "verification_status": {
-                    "total_proofs": 0,  # Honest: no proofs verified
+                    "total_proofs": len(proven),
                     "total_errors": 1,
-                    "total_warnings": 0,
-                    "success_rate": 0,  # Honest: complete failure
-                    "compilation_successful": False,
-                    "verification_complete": False  # Honest: verification failed
+                    "total_warnings": len(admitted_lines) or 1,
+                    "success_rate": 0,
+                    "compilation_successful": True,
+                    "verification_complete": False,
+                    "has_admissions": True
                 },
                 "stdout": result.stdout,
                 "stderr": result.stderr,
                 "execution_time": 0.0,
                 "error_details": [{
-                    "type": "compilation_error",
-                    "message": result.stderr.strip(),
+                    "type": "admitted_proof",
+                    "message": "Lean reported declarations that use `sorry`",
                     "line": "unknown"
                 }]
             }
 
+        # Compilation failed - return honest failure results
+        return {
+            "success": False,
+            "has_admissions": has_admissions,
+            "theorems_proven": [],  # No theorems if compilation fails
+            "definitions_created": [],  # No definitions if compilation fails
+            "verification_status": {
+                "total_proofs": 0,  # Honest: no proofs verified
+                "total_errors": 1,
+                "total_warnings": 0,
+                "success_rate": 0,  # Honest: complete failure
+                "compilation_successful": False,
+                "verification_complete": False,  # Honest: verification failed
+                "has_admissions": has_admissions
+            },
+            "stdout": result.stdout,
+            "stderr": result.stderr,
+            "execution_time": 0.0,
+            "error_details": [{
+                "type": "compilation_error",
+                "message": result.stderr.strip(),
+                "line": "unknown"
+            }]
+        }
+
     except Exception as e:
         return {
             "success": False,
+            "has_admissions": False,
             "error": str(e),
             "theorems_proven": [],
             "definitions_created": [],
@@ -122,7 +189,8 @@ def run_lean_verification(lean_file_path: str) -> dict:
                 "total_warnings": 0,
                 "success_rate": 0,
                 "compilation_successful": False,
-                "verification_complete": False
+                "verification_complete": False,
+                "has_admissions": False
             }
         }
 
@@ -255,6 +323,7 @@ def main():
     print(f"📚 Theorems Proven: {len(results['theorems_proven'])}")
     print(f"🏗️  Definitions Created: {len(results['definitions_created'])}")
     print(f"⚡ Compilation: {'✅ Success' if results['verification_status']['compilation_successful'] else '❌ Failed'}")
+    print(f"🚫 Admitted proofs: {'⚠️ Yes' if results.get('has_admissions') else 'No'}")
 
     if not results["success"] and "error" in results:
         print(f"❌ Error: {results['error']}")

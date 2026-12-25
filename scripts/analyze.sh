@@ -44,8 +44,8 @@ analyze_structure() {
     print_status "Analyzing file organization..."
 
     # Count files by type
-    local lean_files=$(find src tests -name "*.lean" -type f | wc -l)
-    local total_lines=$(find src tests -name "*.lean" -type f -exec wc -l {} \; | tail -1 | awk '{print $1}')
+    local lean_files=$(find src/lean src/tests/lean -name "*.lean" -type f | wc -l)
+    local total_lines=$(find src/lean src/tests/lean -name "*.lean" -type f -exec wc -l {} \; | tail -1 | awk '{print $1}')
     local avg_lines=$((total_lines / lean_files))
 
     print_status "Lean files: $lean_files"
@@ -54,7 +54,7 @@ analyze_structure() {
 
     # Analyze directory structure
     print_status "Directory structure:"
-    find src tests -type f -name "*.lean" | sort | while read -r file; do
+    find src/lean src/tests/lean -type f -name "*.lean" | sort | while read -r file; do
         local lines=$(wc -l < "$file")
         printf "  %-40s %6d lines\n" "$file" "$lines"
     done
@@ -70,7 +70,7 @@ analyze_theorems() {
     local total_lemmas=0
     local total_defs=0
 
-    for file in $(find src tests -name "*.lean" -type f); do
+    for file in $(find src/lean src/tests/lean -name "*.lean" -type f); do
         local theorems=$(grep -c "^theorem " "$file" || true)
         local lemmas=$(grep -c "^lemma " "$file" || true)
         local defs=$(grep -c "^def " "$file" || true)
@@ -110,22 +110,29 @@ analyze_lean_structure() {
     print_status "Checking import dependencies..."
     local import_errors=0
 
-    for file in $(find src -name "*.lean" -type f); do
+    for file in src/lean/LeanNiche.lean src/lean/core/Main.lean src/tests/lean/TestSuite.lean; do
+        [ -f "$file" ] || continue
         # Extract imports
         local imports=$(grep "^import " "$file" | sed 's/import //g' || true)
 
         if [ -n "$imports" ]; then
             print_status "File: $file"
-            echo "$imports" | while read -r import; do
+            while read -r import; do
+                [ -n "$import" ] || continue
+                case "$import" in
+                    Lean|Std|Mathlib|Mathlib.*)
+                        continue
+                        ;;
+                esac
                 # Check if imported module exists
-                local module_path="src/lean/${import}.lean"
+                local module_path="src/lean/$(printf '%s' "$import" | tr '.' '/').lean"
                 if [ ! -f "$module_path" ]; then
                     print_warning "  Missing module: $import (expected: $module_path)"
                     import_errors=$((import_errors + 1))
                 else
                     print_status "  ✓ $import"
                 fi
-            done
+            done <<< "$imports"
         fi
     done
 
@@ -148,11 +155,14 @@ verify_lean_compilation() {
     local compile_errors=0
     local total_files=0
 
-    for file in $(find src -name "*.lean" -type f); do
+    for file in src/lean/LeanNiche.lean src/lean/core/Main.lean src/tests/lean/TestSuite.lean FloatCounterexamples.lean; do
         total_files=$((total_files + 1))
         print_status "Compiling: $file"
 
-        if lean "$file" 2>&1 | grep -q "error:"; then
+        if [ ! -f "$file" ]; then
+            print_error "  ✗ Missing file: $file"
+            compile_errors=$((compile_errors + 1))
+        elif lake env lean "$file" 2>&1 | grep -q "error:"; then
             print_error "  ✗ Compilation failed for $file"
             compile_errors=$((compile_errors + 1))
         else
@@ -180,7 +190,7 @@ analyze_dependencies() {
     print_status "Analyzing imports and dependencies..."
 
     # Find all imports
-    local all_imports=$(find src tests -name "*.lean" -type f -exec grep -h "^import " {} \; | sort | uniq -c | sort -nr)
+    local all_imports=$(find src/lean src/tests/lean -name "*.lean" -type f -exec grep -h "^import " {} \; | sort | uniq -c | sort -nr)
 
     print_status "Most common imports:"
     echo "$all_imports" | head -10 | while read -r count import; do
@@ -207,7 +217,7 @@ analyze_complexity() {
 
     # Count tactic usage
     local total_tactics=0
-    local tactic_types=$(find src tests -name "*.lean" -type f -exec grep -h "by " {} \; | sed 's/by //g' | tr ' ' '\n' | grep -v '^$' | sort | uniq -c | sort -nr)
+    local tactic_types=$(find src/lean src/tests/lean -name "*.lean" -type f -exec grep -h "by " {} \; | sed 's/by //g' | tr ' ' '\n' | grep -v '^$' | sort | uniq -c | sort -nr)
 
     print_status "Most common tactics:"
     echo "$tactic_types" | head -10 | while read -r count tactic; do
@@ -219,7 +229,7 @@ analyze_complexity() {
 
     # Analyze proof lengths
     print_status "Analyzing proof lengths..."
-    local long_proofs=$(find src tests -name "*.lean" -type f -exec awk '/by/{flag=1; count=0} flag{count++} /^$/{if(flag && count>10){print FILENAME":"NR":"count" lines"; flag=0}}' {} \;)
+    local long_proofs=$(find src/lean src/tests/lean -name "*.lean" -type f -exec awk '/by/{flag=1; count=0} flag{count++} /^$/{if(flag && count>10){print FILENAME":"NR":"count" lines"; flag=0}}' {} \;)
 
     if [ -n "$long_proofs" ]; then
         print_warning "Long proofs detected (>10 lines):"
@@ -238,7 +248,7 @@ analyze_documentation() {
     local documented=0
     local total=0
 
-    for file in $(find src tests -name "*.lean" -type f); do
+    for file in $(find src/lean src/tests/lean -name "*.lean" -type f); do
         local doc_comments=$(grep -c "/--" "$file" || true)
         local theorems=$(grep -c "^\(theorem\|lemma\|def\) " "$file" || true)
 

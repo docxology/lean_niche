@@ -303,7 +303,7 @@ The active community, comprehensive mathematical libraries, and ongoing research
 ## 📖 Navigation
 
 **Related Documentation:**
-- [🏠 Documentation Index](../docs/index.md) - Main documentation hub
+- [🏠 Documentation Index](../index.md) - Main documentation hub
 - [📚 Mathematical Foundations](./mathematical-foundations.md) - Core mathematical concepts
 - [🔍 API Reference](./api-reference.md) - Complete module documentation
 - [🎯 Examples & Tutorials](./examples.md) - Step-by-step guides

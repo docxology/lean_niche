@@ -25,7 +25,15 @@ def cli(ctx, output_dir):
     ctx.obj['output_dir'] = output_dir
 
     # Create output directory if it doesn't exist
-    Path(output_dir).mkdir(exist_ok=True)
+    Path(output_dir).mkdir(parents=True, exist_ok=True)
+
+
+def _output_dir(ctx) -> Path:
+    return Path(ctx.ensure_object(dict).get('output_dir', 'visualizations'))
+
+
+def _resolved_output(output_dir: Path, output: str) -> Path:
+    return Path(output) if Path(output).is_absolute() else output_dir / output
 
 @cli.command()
 @click.option('--function', default='lambda x: x**2', help='Function to plot (Python expression)')
@@ -44,12 +52,13 @@ def plot_function(ctx, function, domain, title, output):
         f = compile_function(function)
 
         # Create visualizer and plot
-        viz = MathematicalVisualizer()
+        output_dir = _output_dir(ctx)
+        viz = MathematicalVisualizer(output_dir=output_dir)
         fig = viz.plot_function(f, (domain_min, domain_max), title, output)
 
         click.echo(f"✅ Function plot created: {title}")
         if output:
-            click.echo(f"📁 Saved to: {viz.output_dir / output}")
+            click.echo(f"📁 Saved to: {_resolved_output(output_dir, output)}")
 
     except Exception as e:
         click.echo(f"❌ Error plotting function: {e}", err=True)
@@ -71,7 +80,8 @@ def analyze_data(ctx, data, output):
             ctx.exit(1)
 
         # Perform analysis
-        analyzer = StatisticalAnalyzer()
+        output_dir = _output_dir(ctx)
+        analyzer = StatisticalAnalyzer(MathematicalVisualizer(output_dir=output_dir))
         analysis = analyzer.analyze_dataset(data_list)
 
         # Display results
@@ -84,7 +94,7 @@ def analyze_data(ctx, data, output):
 
         if output:
             report = analyzer.create_analysis_report(data_list, save_path=output)
-            click.echo(f"📄 Detailed report saved to: {output}")
+            click.echo(f"📄 Detailed report saved to: {Path(output).resolve()}")
 
     except Exception as e:
         click.echo(f"❌ Error analyzing data: {e}", err=True)
@@ -109,12 +119,13 @@ def visualize_network(ctx, matrix_file, output):
         matrix = np.array(matrix)
 
         # Create visualization
-        viz = MathematicalVisualizer()
+        output_dir = _output_dir(ctx)
+        viz = MathematicalVisualizer(output_dir=output_dir)
         fig = viz.visualize_network(matrix, "Network Visualization", output)
 
         click.echo("✅ Network visualization created")
         if output:
-            click.echo(f"📁 Saved to: {viz.output_dir / output}")
+            click.echo(f"📁 Saved to: {_resolved_output(output_dir, output)}")
 
     except Exception as e:
         click.echo(f"❌ Error visualizing network: {e}", err=True)
@@ -125,7 +136,8 @@ def visualize_network(ctx, matrix_file, output):
 def gallery(ctx):
     """Create a comprehensive visualization gallery"""
     try:
-        create_visualization_gallery()
+        output_dir = _output_dir(ctx)
+        create_visualization_gallery(output_dir=output_dir)
         click.echo("🎨 Visualization gallery created successfully!")
     except Exception as e:
         click.echo(f"❌ Error creating gallery: {e}", err=True)

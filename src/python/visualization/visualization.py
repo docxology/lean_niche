@@ -27,12 +27,13 @@ console = Console()
 class MathematicalVisualizer:
     """Main class for mathematical visualization"""
 
-    def __init__(self, style: str = "seaborn-v0_8"):
+    def __init__(self, style: str = "seaborn-v0_8",
+                 output_dir: Optional[Path] = None):
         """Initialize the visualizer with a specific style"""
         plt.style.use(style)
         sns.set_palette("husl")
-        self.output_dir = Path("visualizations")
-        self.output_dir.mkdir(exist_ok=True)
+        self.output_dir = Path(output_dir) if output_dir is not None else Path("visualizations")
+        self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def plot_function(self, func: callable, domain: Tuple[float, float],
                      title: str = "Function Plot", save_path: Optional[str] = None,
@@ -756,8 +757,8 @@ Stability: {summary.get('stability', 'N/A')}
 class StatisticalAnalyzer:
     """Statistical analysis and visualization tools"""
 
-    def __init__(self):
-        self.visualizer = MathematicalVisualizer()
+    def __init__(self, visualizer: Optional[MathematicalVisualizer] = None):
+        self.visualizer = visualizer or MathematicalVisualizer()
 
     def analyze_dataset(self, data: List[float], name: str = "Dataset") -> Dict[str, Any]:
         """Perform comprehensive statistical analysis"""
@@ -824,7 +825,11 @@ class StatisticalAnalyzer:
             """
 
         if save_path:
-            with open(self.visualizer.output_dir / save_path, 'w') as f:
+            report_path = Path(save_path)
+            if not report_path.is_absolute():
+                report_path = Path.cwd() / report_path
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(report_path, 'w') as f:
                 f.write(report)
 
         return report
@@ -832,8 +837,8 @@ class StatisticalAnalyzer:
 class DynamicalSystemsVisualizer:
     """Specialized visualization for dynamical systems"""
 
-    def __init__(self):
-        self.visualizer = MathematicalVisualizer()
+    def __init__(self, visualizer: Optional[MathematicalVisualizer] = None):
+        self.visualizer = visualizer or MathematicalVisualizer()
 
     def plot_phase_portrait(self, vector_field_x: callable, vector_field_y: callable,
                           domain: Tuple[Tuple[float, float], Tuple[float, float]],
@@ -908,7 +913,7 @@ class DynamicalSystemsVisualizer:
     # Original DynamicalSystemsVisualizer methods continue below
 
 
-def create_visualization_gallery():
+def create_visualization_gallery(output_dir: Optional[Path] = None):
     """Create a comprehensive visualization gallery"""
     # Dynamically import from package so tests can patch package-level attributes
     from importlib import import_module
@@ -922,9 +927,9 @@ def create_visualization_gallery():
     pkg_console.print(Panel.fit("🎨 LeanNiche Visualization Gallery", style="bold magenta"))
 
     # Initialize visualizers
-    viz = MathematicalVisualizer()
-    stat_analyzer = StatisticalAnalyzer()
-    dyn_viz = DynamicalSystemsVisualizer()
+    viz = MathematicalVisualizer(output_dir=output_dir)
+    stat_analyzer = StatisticalAnalyzer(viz)
+    dyn_viz = DynamicalSystemsVisualizer(viz)
 
     # Example 1: Function plot
     pkg_console.print("\n1. 📈 Function Visualization", style="bold blue")

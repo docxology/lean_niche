@@ -755,7 +755,7 @@ sed -i "s/$current_version/$new_version/g" lean-niche.lean
 ## 📖 Navigation
 
 **Core Documentation:**
-- [🏠 Documentation Index](../docs/index.md) - Main documentation hub
+- [🏠 Documentation Index](../index.md) - Main documentation hub
 - [🏗️ Architecture](./architecture.md) - System design and components
 - [📚 Mathematical Foundations](./mathematical-foundations.md) - Theory and concepts
 - [🔍 API Reference](./api-reference.md) - Module and function documentation
