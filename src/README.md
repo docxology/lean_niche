@@ -17,7 +17,7 @@ reproduce the checks.
 - [`latex/`](latex/README.md) holds the standalone Lean-to-LaTeX converter.
 - [`tests/`](tests/README.md) documents the executable regression controls,
   Python compiler contract, converter tests, and retained test files.
-- [`src/`](src/README.md) records older generated Lean artifacts and their
+- [`src/`](README.md) records older generated Lean artifacts and their
   paths.
 
 The [exact-model guide](../docs/exact-models.md) describes the rational proofs

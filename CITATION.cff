@@ -10,3 +10,4 @@ authors:
 repository-code: "https://github.com/docxology/lean_niche"
 abstract: "Lean 4 research environment for formal proofs and verified algorithms — Lean files covering prime number theory, set theory, sorting and GCD correctness, and Lyapunov stability for dynamical systems, plus Python (uv) visualization utilities and GitHub Actions workflows for continuous verification."
 license: MIT
+date-released: "2026-12-26"
