@@ -1,6 +1,7 @@
 paper:
   title: "LeanNiche: Exact Models and Compiler Evidence"
   subtitle: "Software methods for a Lean 4 research environment"
+  version: "0.2.0"
 authors:
   - name: "Daniel Ari Friedman"
     orcid: "0000-0001-6232-9096"
@@ -15,3 +16,10 @@ render:
     epub: false
 rendering:
   section_breaks: false
+
+files:
+  - 00_abstract.md
+  - 01_library.md
+  - 02_verification.md
+  - 03_limits.md
+  - 99_references.md

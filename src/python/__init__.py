@@ -3,7 +3,7 @@
 Python utilities and visualization tools for the LeanNiche mathematical research environment.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __author__ = "LeanNiche Team"
 __description__ = "Python utilities for mathematical visualization and analysis"
 
