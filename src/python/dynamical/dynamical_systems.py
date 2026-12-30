@@ -227,9 +227,9 @@ class NonlinearOscillatorAnalyzer:
     def _compute_energy(self, state: np.ndarray, alpha: float, beta: float) -> float:
         """Compute the energy of the nonlinear oscillator."""
         x, y = state
-        # Energy for nonlinear oscillator: (1/2)y² + (alpha/2)x² + (beta/4)x^4
+        # The restoring force alpha*x + beta*x**3 is -dV/dx.
         kinetic = 0.5 * y**2
-        potential = 0.5 * alpha * x**2 + 0.25 * beta * x**4
+        potential = -0.5 * alpha * x**2 - 0.25 * beta * x**4
         return kinetic + potential
 
     def poincare_section(self, trajectory: np.ndarray, plane: str = 'x=0',

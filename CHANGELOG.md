@@ -6,6 +6,10 @@ All notable changes to `lean_niche` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Corrected the potential energy signs in the Python nonlinear oscillator so the undamped energy trace reflects only numerical integration error (#62).
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
