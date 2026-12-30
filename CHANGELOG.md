@@ -2,9 +2,17 @@
 
 All notable changes to `lean_niche` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+[Calendar Versioning](https://calver.org/) for new development.
 
 ## [Unreleased]
+
+## [2026.12.30] (planned)
+
+### Changed
+
+- Align the Python distribution, Python and LaTeX utilities, citation metadata
+  and methods note on a development calendar version. The Lean library retains
+  its independent version. The 0.2.0 release record remains unchanged.
 
 ### Fixed
 

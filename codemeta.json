@@ -3,7 +3,7 @@
   "@type": "SoftwareSourceCode",
   "name": "lean_niche",
   "description": "LeanNiche checks exact rational vector and statistics identities in Lean 4 and runs executable regression cases for floating-point computations, with Python utilities for running Lean, collecting proof evidence, numerical analysis, and visualization.",
-  "version": "0.2.0",
+  "version": "2026.12.30",
   "license": "https://spdx.org/licenses/MIT",
   "codeRepository": "https://github.com/docxology/lean_niche",
   "author": [
@@ -13,6 +13,5 @@
       "familyName": "Friedman"
     }
   ],
-  "dateCreated": "2026-12-26",
-  "dateModified": "2026-12-26"
+  "dateModified": "2026-12-30"
 }
