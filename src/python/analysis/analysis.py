@@ -208,40 +208,37 @@ class MathematicalAnalyzer:
         table.add_column("Property", style="cyan", no_wrap=True)
         table.add_column("Value", style="magenta")
 
-        table.add_row("Domain", ".2f")
-        table.add_row("Range", ".2f")
-        table.add_row("Mean", ".4f")
-        table.add_row("Standard Deviation", ".4f")
-        table.add_row("Median", ".4f")
+        for key in ("domain", "range"):
+            lower, upper = analysis[key]
+            table.add_row(key.title(), f"({lower:.2f}, {upper:.2f})")
+        table.add_row("Mean", f"{analysis['mean']:.4f}")
+        table.add_row("Standard Deviation", f"{analysis['std']:.4f}")
+        table.add_row("Median", f"{analysis['median']:.4f}")
 
-        if analysis['zeros']:
-            table.add_row("Zeros", ",.2f")
-        else:
-            table.add_row("Zeros", "None found")
+        zeros = ", ".join(f"{root:.2f}" for root in analysis["zeros"])
+        table.add_row("Zeros", zeros or "None found")
+        for kind in ("maxima", "minima"):
+            points = analysis["extrema"][kind]
+            if points:
+                values = ", ".join(f"({x:.2f}, {y:.2f})" for x, y in points)
+                table.add_row(f"Local {kind.title()}", values)
 
-        if analysis['extrema']['maxima']:
-            table.add_row("Local Maxima", ",.2f")
-        if analysis['extrema']['minima']:
-            table.add_row("Local Minima", ",.2f")
-
-        if analysis['periodicity']:
-            table.add_row("Period", ".4f")
-        else:
-            table.add_row("Period", "Not periodic")
+        period = analysis["periodicity"]
+        table.add_row("Period", f"{period:.4f}" if period is not None else "Not periodic")
 
         console.print(table)
 
         if save_path:
             with open(self.output_dir / save_path, 'w') as f:
-                f.write(f"# {title}\\n\\n")
-                f.write(f"Domain: {analysis['domain']}\\n")
-                f.write(f"Range: {analysis['range']}\\n")
-                f.write(f"Mean: {analysis['mean']:.4f}\\n")
-                f.write(f"Std: {analysis['std']:.4f}\\n")
-                f.write(f"Median: {analysis['median']:.4f}\\n")
-                f.write(f"Zeros: {analysis['zeros']}\\n")
-                f.write(f"Extrema: {analysis['extrema']}\\n")
-                f.write(f"Periodicity: {analysis['periodicity']}\\n")
+                f.write(f"# {title}\n\n")
+                f.write(f"Domain: {analysis['domain']}\n")
+                f.write(f"Range: {analysis['range']}\n")
+                f.write(f"Mean: {analysis['mean']:.4f}\n")
+                f.write(f"Std: {analysis['std']:.4f}\n")
+                f.write(f"Median: {analysis['median']:.4f}\n")
+                f.write(f"Zeros: {analysis['zeros']}\n")
+                f.write(f"Extrema: {analysis['extrema']}\n")
+                f.write(f"Periodicity: {analysis['periodicity']}\n")
 
     def numerical_integration(self, func: Callable[[float], float],
                             a: float, b: float,

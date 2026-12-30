@@ -105,7 +105,7 @@ class StatisticalAnalysisOrchestrator(LeanNicheOrchestratorBase):
         for name, dataset in datasets.items():
             data_file = self.data_dir / f"{name}_data.json"
             with open(data_file, 'w') as f:
-                json.dump(dataset, f, indent=2, default=str)
+                json.dump(dataset, f, indent=2, default=lambda value: value.tolist())
 
         print(f"✅ Sample datasets saved to: {self.data_dir}")
         return datasets
@@ -123,7 +123,7 @@ class StatisticalAnalysisOrchestrator(LeanNicheOrchestratorBase):
         # Save analysis results
         results_file = self.reports_dir / "analysis_results.json"
         with open(results_file, 'w') as f:
-            json.dump(analysis_results, f, indent=2, default=str)
+            json.dump(analysis_results, f, indent=2, default=lambda value: value.tolist())
 
         print(f"✅ Analysis results saved to: {results_file}")
         return analysis_results
@@ -143,26 +143,8 @@ class StatisticalAnalysisOrchestrator(LeanNicheOrchestratorBase):
         }
 
     def _compute_confidence_interval(self, data, confidence=0.95):
-        """Compute confidence interval using t-distribution."""
-        data = np.array(data)
-        n = len(data)
-        mean = np.mean(data)
-        std = np.std(data, ddof=1)
-        se = std / np.sqrt(n)
-
-        # t-score for 95% confidence with n-1 degrees of freedom
-        if n > 1:
-            t_score = 1.96  # Approximation for large n
-        else:
-            t_score = 0
-
-        margin = t_score * se
-        return {
-            'lower': float(mean - margin),
-            'upper': float(mean + margin),
-            'margin': float(margin),
-            'confidence_level': confidence
-        }
+        """Use the same two-sided interval as the analysis pipeline."""
+        return self.stats_analyzer._compute_confidence_interval(data, confidence)
 
     def _test_distribution_normality(self, data):
         """Test if data follows normal distribution (simplified)."""
@@ -227,23 +209,14 @@ class StatisticalAnalysisOrchestrator(LeanNicheOrchestratorBase):
             else:
                 use_results = {}
 
-        # Load datasets saved during `generate_sample_data`
-        datasets = {}
-        for file in sorted(self.data_dir.glob("*_data.json")):
-            key = file.name.replace("_data.json", "")
-            try:
-                with open(file, 'r') as f:
-                    datasets[key] = json.load(f)
-            except Exception:
-                datasets[key] = {'name': key, 'data': [], 'description': ''}
-
         report_content = f"""# 📊 Statistical Analysis Report
 
 Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## 🎯 Overview
 
-This report presents a comprehensive statistical analysis using LeanNiche's verified mathematical methods. The analysis covers multiple datasets with descriptive statistics, distribution analysis, and hypothesis testing.
+This report summarizes the sample data, confidence intervals and hypothesis
+tests computed in Python.
 
 ## 📋 Dataset Summary
 
@@ -251,11 +224,12 @@ This report presents a comprehensive statistical analysis using LeanNiche's veri
 |---------|-------------|-------------|
 """
 
-        for name, dataset in datasets.items():
-            if name == 'treatment':
-                sample_size = len(dataset.get('data', {}).get('before', []))
-            else:
-                sample_size = len(dataset.get('data', []))
+        # Use the observations (or pairs) that produced the reported intervals.
+        for name, result in sorted(use_results.items()):
+            if not isinstance(result, dict) or 'dataset_info' not in result:
+                continue
+            dataset = result['dataset_info']
+            sample_size = result.get('sample_size', 'Not available')
             report_content += f"| {dataset.get('name', name)} | {sample_size} | {dataset.get('description', '')} |\n"
 
         report_content += "\n## 📈 Detailed Analysis Results\n\n"
@@ -280,8 +254,11 @@ This report presents a comprehensive statistical analysis using LeanNiche's veri
                 report_content += f"- **Median**: {stats.get('median', 0):.2f}\n"
                 report_content += f"- **Q1 (25%)**: {stats.get('q25', 0):.2f}\n"
                 report_content += f"- **Q3 (75%)**: {stats.get('q75', 0):.2f}\n"
-                report_content += f"- **95% Confidence Interval**: [{conf.get('lower', 0):.2f}, {conf.get('upper', 0):.2f}]\n"
-                report_content += f"- **Confidence Interval Width**: {conf.get('margin', 0):.2f}\n"
+                if conf and "lower" in conf and "upper" in conf:
+                    level = 100 * conf.get("confidence_level", 0.95)
+                    lower, upper = conf["lower"], conf["upper"]
+                    report_content += f"- **{level:g}% Confidence Interval**: [{lower:.2f}, {upper:.2f}]\n"
+                    report_content += f"- **Confidence Interval Width**: {upper - lower:.2f}\n"
                 if 'distribution_test' in result:
                     dist_test = result['distribution_test']
                     if dist_test.get('p_value') is not None:
@@ -303,22 +280,15 @@ This report presents a comprehensive statistical analysis using LeanNiche's veri
                 report_content += f"- **Mean Difference**: {diff_mean:.2f}\n"
                 report_content += f"- **Effect Size**: {result.get('effect_size', 0):.2f}\n"
                 conf = result.get('confidence_interval', {})
-                report_content += f"- **95% CI**: [{conf.get('lower', 0):.2f}, {conf.get('upper', 0):.2f}]\n"
+                if conf and "lower" in conf and "upper" in conf:
+                    level = 100 * conf.get("confidence_level", 0.95)
+                    report_content += f"- **{level:g}% CI**: [{conf['lower']:.2f}, {conf['upper']:.2f}]\n"
             report_content += "\n"
 
-        # Append Lean-verified methods and other static sections
-        report_content += """## 🔬 Lean-Verified Methods
+        report_content += """## 🔬 Verification scope
 
-This analysis uses LeanNiche's formally verified statistical methods:
-
-### Core Theorems Used
-- **Mean Computation**: Verified sample mean calculation
-- **Variance Properties**: Proven variance formulas and properties
-- **Confidence Intervals**: Mathematically verified interval computation
-- **Distribution Testing**: Formal statistical testing framework
-
-### Generated Lean Code
-The analysis generated Lean code for statistical computations with mathematical guarantees.
+The statistical estimates and tests are numerical results. Each Lean receipt
+covers only the declarations checked in its own submission.
 
 ## 📊 Visualizations
 
@@ -329,13 +299,6 @@ The following visualizations were generated:
 - **Box Plots**: Comparative analysis across datasets
 - **Statistical Summary**: Confidence intervals and error bars
 - **Treatment Effect**: Before/after comparison with effect size
-
-## 🎯 Key Findings
-
-1. **Data Quality**: All datasets show reasonable statistical properties
-2. **Confidence Intervals**: 95% confidence intervals computed for all means
-3. **Distribution Analysis**: Normality testing performed where applicable
-4. **Treatment Effect**: Significant effect detected in treatment analysis
 
 ## 📁 File Structure
 
@@ -361,14 +324,9 @@ outputs/statistical_analysis/
 
 ### Statistical Methods
 - **Descriptive Statistics**: Mean, median, standard deviation, quartiles
-- **Confidence Intervals**: 95% confidence using t-distribution
+- **Confidence Intervals**: Two-sided Student t intervals at the reported confidence level
 - **Normality Testing**: Shapiro-Wilk test for distribution analysis
 - **Effect Size**: Cohen's d for treatment effect magnitude
-
-### Lean Verification
-- **Theorem Proving**: All statistical formulas verified in Lean
-- **Type Safety**: Compile-time guarantees for statistical operations
-- **Mathematical Proofs**: Formal verification of statistical properties
 
 ## 📈 Recommendations
 
@@ -376,12 +334,6 @@ outputs/statistical_analysis/
 2. **Additional Tests**: Include more sophisticated statistical tests as needed
 3. **Longitudinal Analysis**: Consider time-series analysis for repeated measures
 4. **Cross-validation**: Validate results across different statistical methods
-
-## 🏆 Conclusion
-
-This statistical analysis demonstrates LeanNiche's capability to perform rigorous, verified statistical analysis. The combination of Lean-verified mathematical methods with Python's analytical and visualization capabilities provides a powerful platform for statistical research with mathematical guarantees.
-
-The generated results include comprehensive statistical summaries, publication-quality visualizations, and formally verified mathematical methods, making this analysis suitable for research publications and practical applications.
 
 ---
 
@@ -614,7 +566,7 @@ def main():
         print("\n🎯 Key Features Demonstrated:")
         print("  • Comprehensive Lean module integration (Statistics, Basic, Advanced, SetTheory, Tactics)")
         print("  • Complete proof outcome extraction and saving")
-        print("  • Mathematical properties verification (commutativity, stability, etc.)")
+        print("  • Verification results for the submitted Lean declarations")
         print("  • Performance monitoring and error analysis")
         print("  • Automated comprehensive report generation")
         print("  • Clean thin orchestrator pattern with modular design")

@@ -246,11 +246,11 @@ def parse_lean_file(file_path: str) -> tuple[list, list]:
     return theorems, definitions
 
 
-def main():
+def main() -> int:
     """Main verification function."""
     if len(sys.argv) != 3:
         print("Usage: python verify_lean_proofs.py <lean_file> <output_prefix>")
-        sys.exit(1)
+        return 1
 
     lean_file = sys.argv[1]
     prefix = sys.argv[2]
@@ -330,7 +330,8 @@ def main():
 
     print(f"\n💾 Results saved with prefix: {prefix}_{timestamp}")
     print(f"📁 Location: {output_dir}")
+    return 0 if results["success"] else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

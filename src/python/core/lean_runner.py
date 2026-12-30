@@ -143,6 +143,8 @@ class LeanRunner:
             successful = status['compilation_successful']
             parsed_result['theorems_proven'] = [d for d in verified if d['type'] == 'theorem'] if successful else []
             parsed_result['lemmas_proven'] = [d for d in verified if d['type'] == 'lemma'] if successful else []
+            if not successful:
+                parsed_result['definitions_created'] = []
             status['total_proofs'] = len(verified) if successful else 0
             status['verification_complete'] = successful
             status['success_rate'] = (100 * len(verified) / len(declarations)) if successful and declarations else 0
@@ -319,37 +321,6 @@ class LeanRunner:
             elif 'compiling' in line.lower() or 'building' in line.lower():
                 parsed['compilation_info'].append(line)
 
-            # Extract theorem proofs with comprehensive details
-            theorem_match = re.search(r'^(theorem|lemma|axiom)\s+(\w+)\s*[:.]', line)
-            if theorem_match:
-                proof_type = theorem_match.group(1)
-                proof_name = theorem_match.group(2)
-                proof_info = {
-                    'type': proof_type,
-                    'name': proof_name,
-                    'line': line,
-                    'context': current_context
-                }
-                if proof_type == 'theorem':
-                    parsed['theorems_proven'].append(proof_info)
-                elif proof_type == 'lemma':
-                    parsed['lemmas_proven'].append(proof_info)
-                elif proof_type == 'axiom':
-                    parsed['axioms_defined'].append(proof_info)
-
-            # Extract definitions with types
-            def_match = re.search(r'^(def|definition|constant|abbrev)\s+(\w+)\s*[:.]', line)
-            if def_match:
-                def_type = def_match.group(1)
-                def_name = def_match.group(2)
-                def_info = {
-                    'type': def_type,
-                    'name': def_name,
-                    'line': line,
-                    'context': current_context
-                }
-                parsed['definitions_created'].append(def_info)
-
             # Extract inductive types
             inductive_match = re.search(r'^(inductive|structure|class)\s+(\w+)', line)
             if inductive_match:
@@ -453,12 +424,11 @@ class LeanRunner:
         admitted = any('declaration uses `sorry`' in line for line in error_lines)
         compiled = result.get('returncode') == 0 and not parsed['error_details'] and not admitted
 
-        # Parse source code directly if provided and no theorems/definitions found in output
-        if compiled and source_code and (not parsed['theorems_proven'] and not parsed['definitions_created']):
+        # A successful #eval can print arbitrary declaration-like text. Only
+        # inventory definitions in the submitted, comment-masked source.
+        if compiled and source_code is not None:
             parsed.update(self._parse_source_code(source_code))
 
-        # Extract theorems and definitions from source code if not found in output
-        # Never count declarations from unrelated files in the working directory.
         if not compiled:
             for key in ('theorems_proven', 'lemmas_proven', 'definitions_created'):
                 parsed[key] = []
@@ -695,36 +665,49 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 ## Verification Results
 """
 
-        if results.get('verification_status') == 'VERIFIED':
+        outcomes = results.get('result', {})
+        status = outcomes.get('verification_status', {})
+        accepted = (
+            results.get('success') is True
+            and results.get('verification_status') != 'FAILED'
+            and status.get('compilation_successful') is True
+            and status.get('kernel_policy_successful') is True
+            and status.get('has_admissions') is False
+        )
+        if accepted:
             report += "✅ **VERIFICATION SUCCESSFUL**\n\n"
+        elif results.get('success') and results.get('algorithm_verified'):
+            report += "✅ **ALGORITHM TESTS PASSED**\n\n"
         else:
             report += "❌ **VERIFICATION FAILED**\n\n"
 
         # Add performance metrics
         if 'performance_metrics' in results:
             metrics = results['performance_metrics']
-            report += ".1f"".2f"".3f"f"""
+            report += f"""
 Success Rate: {metrics.get('success_rate', 0):.1f}%
 Total Tests: {metrics.get('total_tests', 0)}
 Passed: {metrics.get('passed_tests', 0)}
 Failed: {metrics.get('failed_tests', 0)}
 """
 
-        # Add extracted results
-        extracted = self.extract_mathematical_results(results.get('stdout', ''))
-        if extracted['theorems']:
-            report += f"\n## Theorems Proven ({len(extracted['theorems'])})\n"
-            for theorem in extracted['theorems']:
-                report += f"- **{theorem['name']}**: {theorem['statement']}\n"
+        if accepted:
+            for key, heading in (
+                ('theorems_proven', 'Theorems Proven'),
+                ('lemmas_proven', 'Lemmas Proven'),
+                ('definitions_created', 'Definitions Created'),
+            ):
+                entries = outcomes.get(key, [])
+                if entries:
+                    report += f"\n## {heading} ({len(entries)})\n"
+                    for entry in entries:
+                        report += f"- **{entry['name']}**\n"
 
-        if extracted['definitions']:
-            report += f"\n## Definitions Created ({len(extracted['definitions'])})\n"
-            for definition in extracted['definitions']:
-                report += f"- **{definition['name']}**: {definition['body']}\n"
-
-        if extracted['computations']:
-            report += f"\n## Computational Results ({len(extracted['computations'])})\n"
-            for comp in extracted['computations']:
+        # Compiler output may contain computations, but cannot certify names.
+        computations = self.extract_mathematical_results(results.get('stdout', ''))['computations']
+        if computations:
+            report += f"\n## Computational Results ({len(computations)})\n"
+            for comp in computations:
                 report += f"- `{comp['expression']}` → `{comp['result']}`\n"
 
         # Add errors if any
@@ -925,17 +908,12 @@ Failed: {metrics.get('failed_tests', 0)}
         saved = self.save_comprehensive_proof_outcomes(results, output_dir, prefix)
         saved['summary_json'] = summary_json
 
-        # Consolidate any .lean artifacts into the saved JSONs so trivial theorems/defs
-        # written directly to .lean files by orchestrators are captured in the JSON outputs.
+        # Discovered source files belong only in the unverified inventory.
         try:
             self._consolidate_lean_artifacts(saved, output_dir, prefix)
         except Exception as e:
             # Log but don't fail the generation
             self.logger.warning(f"Consolidation of lean artifacts failed: {e}")
-
-        # No automatic insertion of artifact names here; CI should provide
-        # a Lean environment where `LeanNiche` modules are discoverable so the
-        # runner's parsing can capture declarations directly.
 
         self.logger.info(f"Generated proof outputs under: {output_dir}")
         return saved

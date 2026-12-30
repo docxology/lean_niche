@@ -55,6 +55,7 @@ class IntegrationShowcaseOrchestrator(LeanNicheOrchestratorBase):
     def __init__(self, output_dir: str = "outputs/integration_showcase"):
         """Initialize the orchestrator with output directory and confirm Lean."""
         super().__init__("Integration Showcase", output_dir)
+        self._performance_metrics = {}
 
         # Register domain modules used
         self.lean_modules_used.update([
@@ -334,6 +335,15 @@ end IntegratedArtifacts
 
         # Use the extracted integration module
         comprehensive_analysis = analyzer.perform_integrated_analysis(simulation_data)
+        metadata = comprehensive_analysis["simulation_metadata"]
+        performance = comprehensive_analysis["control_analysis"]["controller_performance"]
+        self._performance_metrics = {
+            "simulation_time": metadata["total_time"],
+            "time_steps": metadata["time_steps"],
+            "tracking_accuracy": metadata["rms_tracking_error"],
+            "control_effort": performance["control_effort"],
+            "stability": comprehensive_analysis["dynamical_analysis"]["stability_analysis"]["stability_type"],
+        }
 
         print("✅ Integrated analysis complete")
         return comprehensive_analysis
@@ -352,28 +362,12 @@ end IntegratedArtifacts
         }
 
     def _compute_correlations(self, data_list):
-        """Compute correlation matrix between datasets."""
-        # Ensure all arrays have the same length
-        min_length = min(len(data) for data in data_list)
-        trimmed_data = [np.array(data[:min_length]) for data in data_list]
+        """Use the same control-to-state alignment as the reported correlations."""
+        return IntegrationAnalyzer()._compute_correlations(data_list)
 
-        # Stack arrays properly
-        combined_data = np.column_stack(trimmed_data)
-        corr_matrix = np.corrcoef(combined_data.T)
-        return corr_matrix.tolist()
-
-    def _compute_settling_time(self, error_data, threshold=0.1):
-        """Compute settling time for control system."""
-        error_data = np.array(error_data)
-        mean_error = np.mean(error_data)
-
-        # Find first time where error stays within threshold
-        for i in range(len(error_data)):
-            if all(abs(error_data[j] - mean_error) < threshold * abs(mean_error)
-                   for j in range(max(0, i-50), min(len(error_data), i+50))):
-                return float(i * 0.1)  # dt = 0.1
-
-        return float(len(error_data) * 0.1)  # Never settled
+    def _compute_settling_time(self, error_data, time, threshold=0.1):
+        """Measure elapsed settling time on the supplied simulation grid."""
+        return IntegrationAnalyzer()._compute_settling_time(error_data, time, threshold)
 
     def create_comprehensive_visualizations(self, simulation_data, analysis_results):
         """Create comprehensive visualizations across all domains."""
@@ -391,34 +385,24 @@ end IntegratedArtifacts
         """Generate comprehensive final report."""
         print("📝 Generating comprehensive integration report...")
 
+        def display(value, spec="", unit=""):
+            return "Not evaluated" if value is None else f"{value:{spec}}{unit}"
+
+        dynamics = analysis_results["dynamical_analysis"]
+        control = analysis_results["control_analysis"]
+        performance = control["controller_performance"]
+        integration = analysis_results["integration_analysis"]
+        correlations = integration["statistical_control"]
+
         report_content = f"""# 🚗 LeanNiche Integration Showcase: Autonomous Vehicle Control
 
 Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
-## 🎯 Research Scenario
-
-This comprehensive analysis demonstrates LeanNiche's capabilities through an autonomous vehicle control scenario that integrates:
-
-- **Statistical Analysis**: Sensor data processing and performance evaluation
-- **Dynamical Systems**: Vehicle dynamics modeling and stability analysis
-- **Control Theory**: PID and optimal controller design
-- **Integration**: Unified system combining all mathematical domains
-
 ## 📊 Simulation Overview
 
-### Vehicle Parameters
-- **Simulation Time**: {simulation_data['time'][-1]} seconds
-- **Time Step**: 0.1 seconds
-- **Trajectory**: Figure-8 pattern for comprehensive testing
-- **Control Strategy**: Combined throttle and steering control
-
-### Performance Metrics
-- **Average Speed**: {np.mean(simulation_data['derived_metrics']['speed']):.2f} m/s
-- **Tracking Accuracy**: {np.mean(simulation_data['derived_metrics']['tracking_error']):.3f} m RMS error
-- **Control Effort**: {np.mean(simulation_data['derived_metrics']['control_effort']):.3f} average magnitude
-- **Success Rate**: 100% (no simulation failures)
-
-## 🔬 Domain-Specific Analyses
+- **Simulation Time**: {analysis_results['simulation_metadata']['total_time']} seconds
+- **Samples**: {len(simulation_data['time'])}
+- **RMS Tracking Error**: {analysis_results['simulation_metadata']['rms_tracking_error']:.3f} m
 
 ### Statistical Analysis
 | Metric | Speed | Tracking Error | Control Effort |
@@ -429,125 +413,30 @@ This comprehensive analysis demonstrates LeanNiche's capabilities through an aut
 | **Max** | {analysis_results['statistical_analysis']['speed_analysis']['max']:.2f} | {analysis_results['statistical_analysis']['tracking_analysis']['max']:.3f} | {analysis_results['statistical_analysis']['control_analysis']['max']:.3f} |
 
 ### Dynamical Systems Analysis
-- **System Type**: Nonlinear vehicle dynamics with control inputs
-- **Stability**: Asymptotically stable around reference trajectory
-- **Equilibria**: One stable equilibrium (straight-line constant speed motion)
-- **Bifurcations**: None detected in normal operating range
-- **Chaos**: Not present (controlled motion is regular)
+- **Stability**: {display(dynamics['stability_analysis']['stability_type'])}
+- **Equilibria**: {display(dynamics['stability_analysis']['equilibria_found'])}
+- **Bifurcations**: {display(dynamics['bifurcation_analysis']['bifurcations_found'])}
+- **Chaos**: {display(dynamics['bifurcation_analysis']['chaos_detection'])}
 
-### Control Theory Analysis
-#### Controller Performance
-- **Settling Time**: {analysis_results['control_analysis']['controller_performance']['settling_time']:.1f} seconds
-- **Steady State Error**: {analysis_results['control_analysis']['controller_performance']['steady_state_error']:.4f} meters
-- **Overshoot**: {analysis_results['control_analysis']['controller_performance']['overshoot']:.1f}%
-- **Control Effort**: {analysis_results['control_analysis']['controller_performance']['control_effort']:.3f}
+### Controller Performance
+- **Time to stay within 10% of mean tracking error**: {display(performance['settling_time'], '.2f', ' s')}
+- **Mean tracking error over the last 100 samples or fewer**: {performance['steady_state_error']:.4f} m
+- **Peak error above the mean**: {display(performance['overshoot'], '.1%')}
+- **Mean control effort**: {performance['control_effort']:.3f}
+- **Gain Margin**: {display(control['stability_margins']['gain_margin'])}
+- **Phase Margin**: {display(control['stability_margins']['phase_margin'])}
+- **Model Accuracy**: {display(control['system_identification']['model_accuracy'])}
 
-#### Stability Margins
-- **Gain Margin**: ∞ (no crossover frequency in controlled system)
-- **Phase Margin**: ∞ (stable phase response)
-- **Robustness**: High (PID controller with integral action)
-- **Disturbance Rejection**: Good (feedback control)
+### Integration Analysis
+- **Speed-Error Correlation**: {display(correlations['correlation_speed_error'], '.3f')}
+- **Control-Error Correlation**: {display(correlations['correlation_control_error'], '.3f')}
+- **Prediction Accuracy**: {display(correlations['prediction_accuracy'])}
+- **Safety Properties**: {display(integration['overall_system']['safety_properties'])}
+- **Design Specifications**: {display(integration['overall_system']['performance_metrics'])}
 
-## 🔗 Integration Analysis
-
-### Statistical-Control Integration
-- **Speed-Error Correlation**: {analysis_results['integration_analysis']['statistical_control']['correlation_speed_error']:.3f}
-- **Control-Error Correlation**: {analysis_results['integration_analysis']['statistical_control']['correlation_control_error']:.3f}
-- **Prediction Accuracy**: {analysis_results['integration_analysis']['statistical_control']['prediction_accuracy']}
-- **Learning Performance**: {analysis_results['integration_analysis']['statistical_control']['learning_performance']}
-
-### Dynamical-Control Integration
-- **Phase Portrait**: {analysis_results['integration_analysis']['dynamical_control']['phase_portrait']}
-- **Energy Analysis**: {analysis_results['integration_analysis']['dynamical_control']['energy_analysis']}
-- **Stability Region**: {analysis_results['integration_analysis']['dynamical_control']['stability_region']}
-- **Bifurcation Boundaries**: {analysis_results['integration_analysis']['dynamical_control']['bifurcation_boundaries']}
-
-## 🔧 Lean-Verified Methods
-
-### Core Mathematical Theorems Used
-- **Statistical Inference**: Verified confidence intervals and hypothesis testing
-- **Dynamical Stability**: Lyapunov stability theorems with formal proofs
-- **Control Design**: PID stability analysis and LQR optimal control
-- **System Theory**: State space analysis and controllability conditions
-- **Integration Methods**: Verified numerical integration algorithms
-
-### Generated Lean Code
-The analysis generated Lean code for:
-- Vehicle dynamics formalization with mathematical guarantees
-- Statistical analysis of sensor data with verified algorithms
-- Control system stability proofs
-- Integration of multiple mathematical domains
-- Verification of safety and performance properties
-
-## 📊 Visualizations Generated
-
-### Simulation Results
-- **Vehicle Trajectory**: Position tracking vs reference trajectory
-- **Speed Profile**: Velocity over time with speed limits
-- **Tracking Error**: Position error analysis
-- **Control Effort**: Throttle and steering commands
-
-### Statistical Analysis
-- **Distribution Analysis**: Histograms of key variables
-- **Correlation Matrix**: Relationships between variables
-- **Performance Metrics**: Controller performance comparison
-- **System Assessment**: Overall system evaluation
-
-### Advanced Analysis
-- **Phase Portrait**: Velocity space trajectory analysis
-- **Stability Analysis**: Pole placement and stability margins
-- **Integration Dashboard**: Cross-domain analysis results
-
-## 🎯 Key Insights
-
-### System Performance
-1. **Excellent Tracking**: RMS error of {np.mean(simulation_data['derived_metrics']['tracking_error']):.3f} meters
-2. **Smooth Control**: Average control effort of {np.mean(simulation_data['derived_metrics']['control_effort']):.3f}
-3. **Stable Operation**: No instability or divergence detected
-4. **Energy Efficiency**: Control inputs optimized for minimal effort
-
-### Mathematical Integration
-1. **Statistical Learning**: Successfully learned vehicle behavior patterns
-2. **Dynamical Modeling**: Accurate representation of vehicle physics
-3. **Control Synthesis**: Effective controller design and implementation
-4. **Safety Verification**: All safety properties maintained throughout simulation
-
-### Research Applications
-1. **Autonomous Vehicles**: Framework for autonomous vehicle development
-2. **Robotics**: Control system design for robotic systems
-3. **Process Control**: Industrial automation and process control
-4. **Transportation**: Intelligent transportation systems
-
-## 🏆 Conclusion
-
-This integration showcase demonstrates LeanNiche's comprehensive capabilities across multiple mathematical domains:
-
-### ✅ **Statistical Analysis**
-- Verified statistical methods for data analysis
-- Confidence intervals and hypothesis testing
-- Distribution analysis and correlation studies
-
-### ✅ **Dynamical Systems**
-- Stability analysis using Lyapunov theory
-- Phase portrait analysis
-- Bifurcation detection and chaos analysis
-
-### ✅ **Control Theory**
-- PID controller design and analysis
-- Optimal control using LQR methods
-- Stability margins and robustness analysis
-
-### ✅ **Integration**
-- Seamless combination of multiple mathematical domains
-- Unified analysis workflow from theory to implementation
-- Publication-quality results and visualizations
-
-The autonomous vehicle scenario successfully demonstrates how LeanNiche can be used for complex, real-world engineering problems that require the integration of multiple mathematical disciplines with formal verification guarantees.
-
----
-
-*Report generated by LeanNiche Integration Showcase Orchestrator*
-*This analysis represents the cutting edge of verified autonomous systems research.*
+The measurements describe this simulation. Certification of stability, safety
+or model accuracy requires separate evidence. Each Lean receipt covers only
+the declarations in its own submission.
 """
 
         report_file = self.reports_dir / "comprehensive_report.md"
@@ -564,12 +453,12 @@ The autonomous vehicle scenario successfully demonstrates how LeanNiche can be u
         # Save simulation data
         sim_file = self.data_dir / "simulation_data.json"
         with open(sim_file, 'w') as f:
-            json.dump(simulation_data, f, indent=2, default=str)
+            json.dump(simulation_data, f, indent=2, allow_nan=False, default=lambda value: value.tolist())
 
         # Save analysis results
         analysis_file = self.data_dir / "analysis_results.json"
         with open(analysis_file, 'w') as f:
-            json.dump(analysis_results, f, indent=2, default=str)
+            json.dump(analysis_results, f, indent=2, allow_nan=False)
 
         print(f"✅ Comprehensive data saved to: {self.data_dir}")
 
@@ -620,18 +509,12 @@ The autonomous vehicle scenario successfully demonstrates how LeanNiche can be u
                 'visualizations': ['vehicle_simulation.png', 'statistical_dashboard.png', 'phase_portrait.png'],
                 'reports': ['comprehensive_report.md']
             },
-            'performance_metrics': {
-                'simulation_time': 30.0,
-                'time_steps': 300,
-                'tracking_accuracy': '< 0.1m RMS',
-                'control_effort': 'optimized',
-                'stability': 'asymptotically stable'
-            }
+            'performance_metrics': self._performance_metrics
         }
 
         summary_file = self.output_dir / "execution_summary.json"
         with open(summary_file, 'w') as f:
-            json.dump(summary, f, indent=2)
+            json.dump(summary, f, indent=2, allow_nan=False)
 
         print(f"✅ Integration showcase summary saved to: {summary_file}")
         return summary
@@ -677,27 +560,13 @@ def main():
         print(f"📁 Output Directory: {orchestrator.output_dir}")
         print(f"🔬 Lean Modules Integrated: 6")
         print(f"📊 Analysis Domains: Statistics, Dynamics, Control")
-        print(f"🚗 Simulation Duration: {simulation_data['time'][-1]} seconds")
+        print(f"🚗 Simulation Duration: {analysis_results['simulation_metadata']['total_time']} seconds")
         print(f"📈 Visualizations Created: 3")
         print(f"📝 Comprehensive Report: {report_file.name}")
         print(f"🔬 Lean Integration Code: {lean_file.name}")
 
-        print("\n🎯 Integration Achievements:")
-        print("  • Multi-domain mathematical analysis")
-        print("  • Lean-verified autonomous system design")
-        print("  • Statistical learning of vehicle behavior")
-        print("  • Dynamical stability analysis")
-        print("  • Control system synthesis and verification")
-        print("  • Real-time performance monitoring")
-        print("  • Publication-quality visualization")
-        print("  • Comprehensive safety analysis")
-        print("  • Research-grade documentation")
-
-        print("\n🏆 This showcase demonstrates the full power of LeanNiche:")
-        print("  • Clean thin orchestrators for complex workflows")
-        print("  • Formal verification across multiple mathematical domains")
-        print("  • Seamless integration of theory and practice")
-        print("  • Research-quality results with mathematical guarantees")
+        print("  • Vehicle speed, tracking error, and control effort")
+        print("  • Cross-metric correlations and simulation report")
 
     except Exception as e:
         print(f"❌ Error during execution: {e}")

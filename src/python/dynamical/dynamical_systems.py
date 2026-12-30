@@ -10,6 +10,7 @@ This module provides comprehensive dynamical systems analysis including:
 """
 
 import numpy as np
+from scipy.spatial import cKDTree
 import matplotlib.pyplot as plt
 from typing import Dict, List, Tuple, Optional, Any, Callable
 from pathlib import Path
@@ -23,22 +24,52 @@ class DynamicalSystemsAnalyzer:
         pass
 
     def lyapunov_exponent(self, trajectory: np.ndarray, dt: float = 1.0) -> float:
-        """Compute Lyapunov exponent from trajectory data."""
-        if len(trajectory) < 2:
+        """Estimate the largest exponent per unit time from uniformly sampled states.
+
+        Fit the initial mean log separation of temporally separated nearest
+        neighbors (Rosenstein method). This finite-time estimate assumes the
+        supplied coordinates describe the state. Zero denotes no measurable
+        divergence when there are too few distinct samples.
+        """
+        if not np.isfinite(dt) or dt <= 0:
+            raise ValueError("dt must be finite and positive")
+        states = np.asarray(trajectory, dtype=float)
+        if states.ndim == 1:
+            states = states[:, None]
+        if states.ndim != 2 or not np.all(np.isfinite(states)):
+            raise ValueError("Expected a finite sequence of states")
+        if len(states) < 3 or not states.shape[1]:
             return 0.0
 
-        # Simplified Lyapunov exponent calculation
-        # In practice, this would involve computing the divergence of nearby trajectories
-        divergence = 0.0
-        for i in range(1, len(trajectory)):
-            # Simple divergence estimate based on trajectory curvature
-            if i < len(trajectory) - 1:
-                v1 = trajectory[i] - trajectory[i-1]
-                v2 = trajectory[i+1] - trajectory[i]
-                angle = np.arccos(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
-                divergence += angle
-
-        return divergence / (len(trajectory) * dt) if len(trajectory) > 0 else 0.0
+        # Reserve the same short forward window for both members of every
+        # pair. Limit the fit to early growth, before distances saturate.
+        horizon = min(6, max(1, len(states) // 10))
+        starts = states[:-horizon]
+        n = len(starts)
+        exclusion = min(n // 4, int(np.sqrt(n)))
+        anchors = np.linspace(0, n - 1, min(512, n), dtype=int)
+        # At most 2*exclusion + 1 indices are too close in time.
+        distances, neighbors = cKDTree(starts).query(
+            starts[anchors], k=min(n, 2 * exclusion + 3)
+        )
+        # Ignore exact recurrences and roundoff-scale copies of a periodic orbit.
+        floor = np.max(np.ptp(states, axis=0)) * 1e-12
+        valid = (np.abs(neighbors - anchors[:, None]) > exclusion) & (distances > floor)
+        rows = np.flatnonzero(valid.any(axis=1))
+        if not len(rows):
+            return 0.0
+        partners = neighbors[rows, valid[rows].argmax(axis=1)]
+        lags = np.arange(horizon + 1)
+        separation = np.linalg.norm(
+            states[anchors[rows, None] + lags] - states[partners[:, None] + lags],
+            axis=2,
+        )
+        # Keep a fixed set of noncoincident pairs throughout the regression.
+        separation = separation[(separation > floor).all(axis=1)]
+        if not len(separation):
+            return 0.0
+        mean_log_distance = np.log(separation).mean(axis=0)
+        return float(np.polyfit(lags, mean_log_distance, 1)[0] / dt)
 
 
 class LogisticMapAnalyzer:
@@ -289,13 +320,22 @@ class ChaosDetector:
             return {'chaos_detected': False, 'method': method, 'error': 'Unknown method'}
 
     def _lyapunov_chaos_detection(self, trajectory: np.ndarray, time: np.ndarray) -> Dict[str, Any]:
-        """Chaos detection using Lyapunov exponent."""
+        """Estimate divergence per time unit on a matching, uniform grid."""
+        times = np.asarray(time, dtype=float)
+        if (times.ndim != 1 or times.size != len(trajectory) or times.size < 2
+                or not np.all(np.isfinite(times))):
+            raise ValueError("time must provide one finite timestamp per state and at least two samples")
+        steps = np.diff(times)
+        if (not np.all(np.isfinite(steps)) or np.any(steps <= 0)
+                or not np.allclose(steps, steps[0], rtol=1e-6, atol=0)):
+            raise ValueError("time must be strictly increasing and uniformly spaced")
+
         if len(trajectory) < 10:
             return {'chaos_detected': False, 'lyapunov_exponent': 0.0}
 
-        # Simplified Lyapunov exponent calculation
+        # The threshold applies to divergence per unit of the supplied time.
         analyzer = DynamicalSystemsAnalyzer()
-        lyap_exp = analyzer.lyapunov_exponent(trajectory, time[1] - time[0] if len(time) > 1 else 1.0)
+        lyap_exp = analyzer.lyapunov_exponent(trajectory, float(steps[0]))
 
         return {
             'chaos_detected': lyap_exp > 0.1,  # Threshold for chaos

@@ -502,7 +502,7 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## 🎯 Overview
 
-This report presents a comprehensive analysis of {self.domain_name} using LeanNiche's verified mathematical methods and comprehensive proof outcome generation.
+This report presents the {self.domain_name} analysis and the separate Lean submission results.
 
 ## 📊 Proof Outcomes Summary
 
@@ -567,11 +567,10 @@ This report presents a comprehensive analysis of {self.domain_name} using LeanNi
 
 ## 🎯 Key Features Demonstrated
 
-### Comprehensive Lean Integration
-- **All Lean Modules**: Utilizes 27+ Lean modules from LeanNiche
-- **Proof Verification**: Comprehensive theorem proving and verification
-- **Type Safety**: Compile-time guarantees for all mathematical operations
-- **Formal Methods**: Rigorous mathematical foundations
+### Verification scope
+
+Each Lean receipt covers only the declarations checked in that submission.
+The numerical analysis and plots require separate validation.
 
 ### Advanced Analysis Capabilities
 - **Mathematical Properties**: Extraction of commutativity, stability, continuity, etc.
@@ -707,19 +706,12 @@ This report presents a comprehensive analysis of {self.domain_name} using LeanNi
             'summary_path': summary_file,
             'proof_outcomes': self.proof_outcomes
         }
-        # Ensure any .lean files written by examples are scanned and their
-        # trivial theorems/definitions are merged into the JSON proof artifacts
-        # so tests/CI that read `proofs_dir` will observe them.
-        try:
-            self._merge_lean_files_into_jsons()
-        except Exception:
-            pass
 
-        # Do not insert synthetic proof artifacts here. CI should be configured
-        # so Lean's Lake/LEAN_PATH can resolve `LeanNiche` modules and the
-        # runner will capture declarations directly from Lean. If CI is set up
-        # correctly, theorems/definitions created by the examples will be
-        # present in the saved JSON artifacts without needing manual injection.
+        # Only the submitted source has a compiler receipt. Inventory other
+        # output files separately, even when their declarations look valid.
+        self.lean_runner._consolidate_lean_artifacts(
+            final_results, self.proofs_dir, self.domain_name.lower().replace(" ", "_")
+        )
 
         print("\n" + "=" * 70)
         print(f"✅ {self.domain_name} comprehensive orchestration complete!")
@@ -730,55 +722,3 @@ This report presents a comprehensive analysis of {self.domain_name} using LeanNi
         print(f"📝 Report: {report_file.name}")
 
         return final_results
-
-    def _merge_lean_files_into_jsons(self):
-        """Scan all .lean files under `self.proofs_dir` and merge any found
-        theorem/def names into the existing theorems/definitions JSON files.
-
-        This is a robustness step to ensure small artifact .lean files are
-        visible to downstream tests that only read the JSON artifacts.
-        """
-        proofs_path = Path(self.proofs_dir)
-        if not proofs_path.exists():
-            return
-
-        # Collect names from .lean files
-        collected_theorems = set()
-        collected_defs = set()
-        for lp in proofs_path.rglob('*.lean'):
-            try:
-                txt = lp.read_text(encoding='utf-8')
-            except Exception:
-                continue
-            extracted = self.lean_runner.extract_mathematical_results(txt)
-            for t in extracted.get('theorems', []):
-                collected_theorems.add(t.get('name'))
-            for d in extracted.get('definitions', []):
-                collected_defs.add(d.get('name'))
-
-        # Merge into existing json files
-        for jf in proofs_path.glob('*theorems_*.json'):
-            try:
-                data = json.loads(jf.read_text(encoding='utf-8'))
-                entries = data.get('theorems_proven', [])
-                existing = {e.get('name') for e in entries if e.get('name')}
-                for name in sorted(collected_theorems):
-                    if name and name not in existing:
-                        entries.append({'type': 'theorem', 'name': name, 'line': '', 'context': None})
-                data['theorems_proven'] = entries
-                jf.write_text(json.dumps(data, indent=2, default=str), encoding='utf-8')
-            except Exception:
-                continue
-
-        for jf in proofs_path.glob('*definitions_*.json'):
-            try:
-                data = json.loads(jf.read_text(encoding='utf-8'))
-                entries = data.get('definitions_created', [])
-                existing = {e.get('name') for e in entries if e.get('name')}
-                for name in sorted(collected_defs):
-                    if name and name not in existing:
-                        entries.append({'type': 'def', 'name': name, 'line': '', 'context': None})
-                data['definitions_created'] = entries
-                jf.write_text(json.dumps(data, indent=2, default=str), encoding='utf-8')
-            except Exception:
-                continue

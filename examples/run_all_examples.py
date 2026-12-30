@@ -39,7 +39,7 @@ class ExampleRunner:
             {
                 'script': 'statistical_analysis_example.py',
                 'name': 'Statistical Analysis',
-                'description': 'Comprehensive statistical analysis with Lean-verified methods',
+                'description': 'Descriptive statistics, confidence intervals and hypothesis tests',
                 'domain': 'Statistics'
             },
             {
@@ -190,7 +190,8 @@ class ExampleRunner:
         print(f"Total examples: {total}")
         print(f"Successful: {successful}")
         print(f"Failed: {total - successful}")
-        print(".1f")
+        print(f"Success Rate: {successful / total:.1%}")
+        print(f"Total Execution Time: {total_time:.2f} seconds")
         print()
 
         # Create detailed report
@@ -273,7 +274,7 @@ Each example generates its own output directory:
 
 ## 🎯 Key Achievements
 
-1. **Verified Mathematics**: All examples use Lean-verified mathematical methods
+1. **Verification scope**: Execution success measures example completion. Each Lean receipt covers only its own submission.
 2. **Reproducible Research**: Complete workflows with automated report generation
 3. **Educational Value**: Clear documentation and progressive complexity
 4. **Research Applications**: Suitable for academic publications and industrial applications
@@ -294,10 +295,10 @@ Each example generates its own output directory:
 5. **Report Phase**: Generate comprehensive markdown reports
 
 ### Quality Assurance
-- **Type Safety**: Compile-time guarantees through Lean
+- **Type Safety**: Lean checks the submitted Lean code
 - **Error Handling**: Comprehensive exception handling
 - **Documentation**: Detailed docstrings and comments
-- **Testing**: Verified through Lean proof system
+- **Testing**: Python regression tests cover the numerical routines
 
 ## 📈 Recommendations
 

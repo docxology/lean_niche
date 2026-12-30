@@ -13,7 +13,7 @@ Lake/Lean toolchain. Testable logic lives in `src/` (contract in AGENTS.md).
 | `analyze.sh` | Code metrics: structure, theorems, dependencies, complexity, documentation coverage, recommendations | inline `find`/`wc`/`grep`/`lake env lean` reporting | `./scripts/analyze.sh [structure\|theorems\|dependencies\|complexity\|documentation\|recommendations\|lean\|all]` |
 | `docs.sh` | Local source-file and line counts in `outputs/documentation/code_metrics.md` | `find` and `wc` | `./scripts/docs.sh` |
 | `verify_setup.py` | Environment/setup verification: structure, config files, Lean compilation + imports, Python/LaTeX sources, scripts | `src/python/utils/setup_verifier.py` (`SetupVerifier`) | `lake env uv run --no-sync --python 3.13 python scripts/verify_setup.py` |
-| `verify_lean_proofs.py` | Per-file Lean proof verification → JSON report | `lake env lean` compiler (verification logic currently inline — see AGENTS.md) | `python scripts/verify_lean_proofs.py <lean_file> <output_prefix>` |
+| `verify_lean_proofs.py` | Write JSON reports and exit nonzero on failed verification, including admissions | `lake env lean` compiler (verification logic currently inline — see AGENTS.md) | `python scripts/verify_lean_proofs.py <lean_file> <output_prefix>` |
 | `check_docs_links.py` | Validate relative Markdown links under `docs/` | `src/python/utils/docs_links.py` (`check_docs_links`) | `python scripts/check_docs_links.py` |
 
 Follow the [deployment guide](../docs/deployment.md) to prepare the pinned Lean
