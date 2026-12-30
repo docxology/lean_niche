@@ -24,3 +24,6 @@ links the architecture and manuscript build.
 The default build includes the public library, CLI and executable regression controls.
 Float computation APIs remain unchanged; exact rational proof models and the
 proof-API correction are documented in [the exact model guide](docs/exact-models.md).
+
+Keep secrets out of tracked files. Never force-push, move tags, bypass
+failing gates, or hand-edit generated artifacts.
