@@ -6,5 +6,5 @@ to LaTeX format for documentation and publication purposes.
 
 from .lean_to_latex import LeanToLatexConverter
 
-__version__ = "0.2.0"
+__version__ = "2026.12.30"
 __all__ = ["LeanToLatexConverter"]

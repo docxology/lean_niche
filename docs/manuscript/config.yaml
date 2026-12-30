@@ -1,11 +1,13 @@
+manuscript_dir: docs/manuscript
 paper:
   title: "LeanNiche: Exact Models and Compiler Evidence"
   subtitle: "Software methods for a Lean 4 research environment"
-  version: "0.2.0"
+  version: "2026.12.30"
 authors:
   - name: "Daniel Ari Friedman"
     orcid: "0000-0001-6232-9096"
 publication:
+  release_status: unreleased
   repository_url: "https://github.com/docxology/lean_niche"
 render:
   formats:
