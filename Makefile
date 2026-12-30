@@ -1,7 +1,7 @@
 # LeanNiche Makefile
 # Common commands for LeanNiche development and usage
 
-.PHONY: help setup build test clean docs analyze viz install-deps update-deps
+.PHONY: help setup build test clean docs analyze viz install-deps update-deps prod profile notebook
 
 # Default target
 help:
@@ -18,7 +18,9 @@ help:
 	@echo "  install-deps  - Install all dependencies"
 	@echo "  update-deps   - Update all dependencies"
 	@echo "  run           - Run main Lean environment"
-	@echo "  notebook      - Start Jupyter notebook"
+	@echo "  prod          - Build the default Lake targets"
+	@echo "  profile       - Time the Lake build and profile Python CLI startup"
+	@echo "  notebook      - Start Jupyter in notebooks/"
 	@echo "  format        - Format code"
 	@echo "  lint          - Run linting checks"
 	@echo ""
@@ -68,7 +70,8 @@ run:
 
 # Jupyter notebook
 notebook:
-	source venv/bin/activate && jupyter notebook notebooks/
+	mkdir -p notebooks
+	uv run --no-sync --python 3.13 jupyter notebook notebooks/
 
 # Format code
 format:
@@ -84,8 +87,7 @@ lint:
 dev: clean build test
 
 # Production build
-prod: clean
-	lake build --release
+prod: build
 
 # Install for development
 install-dev: install-deps
@@ -99,17 +101,10 @@ dist:
 publish:
 	source venv/bin/activate && python -m twine upload dist/*
 
-# Docker support (if needed in future)
-docker-build:
-	docker build -t lean-niche .
-
-docker-run:
-	docker run -it lean-niche
-
 # Performance profiling
 profile:
-	lake build --profile
-	source venv/bin/activate && python -m cProfile -s time src/python/cli.py --help
+	time lake build
+	uv run --no-sync --python 3.13 python -m cProfile -s time -m src.python.cli --help
 
 # Memory usage check
 memory-check:

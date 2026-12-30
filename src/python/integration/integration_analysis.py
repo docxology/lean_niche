@@ -28,6 +28,14 @@ def _finite_float(value: Any) -> Optional[float]:
     return number
 
 
+def _finite_samples(name: str, values: Union[List, np.ndarray]) -> np.ndarray:
+    """Require actual observations before calculating a statistic."""
+    samples = np.asarray(values, dtype=float)
+    if samples.ndim != 1 or not samples.size or not np.isfinite(samples).all():
+        raise ValueError(f"{name} must be a nonempty sequence of finite samples")
+    return samples
+
+
 def _off_diagonal_correlations(matrix: Any) -> List[float]:
     """Extract finite off-diagonal entries from a square correlation matrix."""
     if not isinstance(matrix, (list, tuple)) or not matrix:
@@ -77,15 +85,22 @@ class VehicleSimulator:
         # Simulation parameters
         simulation_time = sim_params.get('simulation_time', 30.0)
         dt = sim_params.get('dt', 0.1)
-        time_points = int(simulation_time / dt)
+        if not (0 < dt < math.inf and 0 < simulation_time < math.inf):
+            raise ValueError("dt and simulation_time must be finite and positive")
 
         # Vehicle parameters
         max_speed = sim_params.get('max_speed', 15.0)
         max_acceleration = sim_params.get('max_acceleration', 5.0)
         max_steering = sim_params.get('max_steering', 0.5)
 
+        # Include both endpoints. A partial final interval ends at the requested duration.
+        t = np.arange(int(simulation_time / dt) + 1, dtype=float) * dt
+        if math.isclose(t[-1], simulation_time, rel_tol=1e-12):
+            t[-1] = simulation_time
+        else:
+            t = np.append(t, simulation_time)
+
         # Generate reference trajectory (figure-8 pattern)
-        t = np.linspace(0, simulation_time, time_points)
         x_ref = 10 * np.sin(t * 0.5)
         y_ref = 5 * np.sin(t)
 
@@ -108,7 +123,7 @@ class VehicleSimulator:
         position_gps = []
 
         print("  📈 Simulating vehicle dynamics...")
-        for i in range(1, time_points):
+        for i, step in enumerate(np.diff(t), start=1):
             # Simple PID-style control to follow reference
             current_pos = np.array([x_pos[-1], y_pos[-1]])
             target_pos = np.array([x_ref[i], y_ref[i]])
@@ -132,15 +147,15 @@ class VehicleSimulator:
             angular_velocity = steering_cmd
 
             # Velocity update
-            new_vx = vx[-1] + acceleration * dt * np.cos(heading[-1])
-            new_vy = vy[-1] + acceleration * dt * np.sin(heading[-1])
+            new_vx = vx[-1] + acceleration * step * np.cos(heading[-1])
+            new_vy = vy[-1] + acceleration * step * np.sin(heading[-1])
 
             # Position update
-            new_x = x_pos[-1] + new_vx * dt
-            new_y = y_pos[-1] + new_vy * dt
+            new_x = x_pos[-1] + new_vx * step
+            new_y = y_pos[-1] + new_vy * step
 
             # Heading update
-            new_heading = heading[-1] + angular_velocity * dt
+            new_heading = heading[-1] + angular_velocity * step
 
             # Add realistic noise to sensors
             speed_noise = np.random.normal(0, 0.1)
@@ -201,89 +216,93 @@ class IntegrationAnalyzer:
         """Initialize integration analyzer."""
         pass
 
+    @np.errstate(over="raise", invalid="raise")
     def perform_integrated_analysis(self, simulation_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Perform comprehensive analysis using multiple mathematical domains."""
+        """Summarize the observed run. None denotes a metric not evaluated.
+
+        A single run provides no equilibrium search, parameter sweep, loop
+        transfer function, fitted model, or design specifications.
+        Nonfinite samples raise ValueError. Arithmetic overflow raises
+        FloatingPointError before a nonfinite statistic can be reported.
+        """
         print("🔬 Performing integrated multi-domain analysis...")
 
         # 1. Statistical Analysis of Vehicle Data
         print("  📊 Statistical analysis of vehicle performance...")
-        speed_data = simulation_data['derived_metrics']['speed']
-        tracking_error = simulation_data['derived_metrics']['tracking_error']
-        control_effort = simulation_data['derived_metrics']['control_effort']
+        metrics = simulation_data['derived_metrics']
+        speed_data = _finite_samples("speed", metrics['speed'])
+        control_effort = _finite_samples("control_effort", metrics['control_effort'])
+        tracking_error = np.asarray(metrics['tracking_error'], dtype=float)
+        time = np.asarray(simulation_data['time'], dtype=float)
+        if speed_data.shape != time.shape:
+            raise ValueError("Expected one speed sample per timestamp")
+        settling_time = self._compute_settling_time(tracking_error, time)
 
-        # Ensure all arrays have the same length
-        min_length = min(len(speed_data), len(tracking_error), len(control_effort))
-        speed_data = speed_data[:min_length]
-        tracking_error = tracking_error[:min_length]
-        control_effort = control_effort[:min_length]
-
+        # State samples include the initial condition. Only correlations need
+        # alignment with the shorter series of applied controls.
+        correlations = self._compute_correlations([speed_data, tracking_error, control_effort])
+        mean_error = float(np.mean(tracking_error))
         statistical_analysis = {
             'speed_analysis': self._compute_basic_stats(speed_data),
             'tracking_analysis': self._compute_basic_stats(tracking_error),
             'control_analysis': self._compute_basic_stats(control_effort),
-            'correlation_analysis': self._compute_correlations([speed_data, tracking_error, control_effort])
+            'correlation_analysis': correlations
         }
 
-        # 2. Dynamical Systems Analysis
-        print("  🔄 Dynamical systems analysis...")
         dynamical_analysis = {
             'stability_analysis': {
-                'system_type': 'Nonlinear vehicle dynamics',
-                'equilibria_found': 1,  # Straight-line motion at constant speed
-                'stability_type': 'Asymptotically stable (with control)',
-                'basin_of_attraction': 'Local around reference trajectory'
+                'system_type': None,
+                'equilibria_found': None,
+                'stability_type': None,
+                'basin_of_attraction': None
             },
             'bifurcation_analysis': {
-                'parameters_analyzed': ['speed', 'steering_gain'],
-                'bifurcations_found': 0,  # No bifurcations in normal operating range
-                'chaos_detection': False,
-                'operating_regime': 'Stable controlled motion'
+                'parameters_analyzed': [],
+                'bifurcations_found': None,
+                'chaos_detection': None,
+                'operating_regime': None
             }
         }
 
-        # 3. Control Theory Analysis
-        print("  🎛️ Control theory analysis...")
         control_analysis = {
             'controller_performance': {
-                'settling_time': self._compute_settling_time(tracking_error),
-                'steady_state_error': np.mean(tracking_error[-100:]),  # Last 10 seconds
-                'overshoot': (np.max(tracking_error) / np.mean(tracking_error)) - 1,
-                'control_effort': np.mean(np.abs(control_effort))
+                'settling_time': settling_time,
+                'steady_state_error': float(np.mean(tracking_error[-100:])),
+                'overshoot': float(np.max(tracking_error) / mean_error - 1) if mean_error else None,
+                'control_effort': float(np.mean(np.abs(control_effort)))
             },
             'stability_margins': {
-                'gain_margin': '∞ (no crossover frequency)',
-                'phase_margin': '∞ (no crossover frequency)',
-                'robustness': 'High (PID controller)',
-                'disturbance_rejection': 'Good (integral action)'
+                'gain_margin': None,
+                'phase_margin': None,
+                'robustness': None,
+                'disturbance_rejection': None
             },
             'system_identification': {
-                'model_type': 'Simplified bicycle model',
-                'parameters_identified': ['mass', 'friction', 'control_gains'],
-                'model_accuracy': '85% fit to data',
-                'validation_error': 'Low'
+                'model_type': None,
+                'parameters_identified': [],
+                'model_accuracy': None,
+                'validation_error': None
             }
         }
 
-        # 4. Integration Analysis
-        print("  🔗 Integration analysis...")
         integration_analysis = {
             'statistical_control': {
-                'correlation_speed_error': np.corrcoef(speed_data, tracking_error)[0, 1],
-                'correlation_control_error': np.corrcoef(control_effort, tracking_error)[0, 1],
-                'prediction_accuracy': 'Good (R² > 0.8)',
-                'learning_performance': 'Stable convergence'
+                'correlation_speed_error': correlations[0][1],
+                'correlation_control_error': correlations[2][1],
+                'prediction_accuracy': None,
+                'learning_performance': None
             },
             'dynamical_control': {
-                'phase_portrait': 'Limit cycle around reference trajectory',
-                'energy_analysis': 'Energy input matches work done',
-                'stability_region': 'Attractor basin covers operational envelope',
-                'bifurcation_boundaries': 'Well outside normal operation'
+                'phase_portrait': None,
+                'energy_analysis': None,
+                'stability_region': None,
+                'bifurcation_boundaries': None
             },
             'overall_system': {
-                'integration_quality': 'High (all components work together)',
-                'emergent_behavior': 'Smooth autonomous operation',
-                'safety_properties': 'Maintained throughout simulation',
-                'performance_metrics': 'All within design specifications'
+                'integration_quality': None,
+                'emergent_behavior': None,
+                'safety_properties': None,
+                'performance_metrics': None
             }
         }
 
@@ -293,11 +312,12 @@ class IntegrationAnalyzer:
             'control_analysis': control_analysis,
             'integration_analysis': integration_analysis,
             'simulation_metadata': {
-                'total_time': simulation_data['time'][-1],
-                'time_steps': len(simulation_data['time']),
-                'max_speed': np.max(speed_data),
-                'avg_tracking_error': np.mean(tracking_error),
-                'total_control_effort': np.sum(np.abs(control_effort))
+                'total_time': float(time[-1] - time[0]),
+                'time_steps': len(time),
+                'max_speed': float(np.max(speed_data)),
+                'avg_tracking_error': mean_error,
+                'rms_tracking_error': float(np.sqrt(np.mean(np.square(tracking_error)))),
+                'total_control_effort': float(np.sum(np.abs(control_effort)))
             }
         }
 
@@ -317,30 +337,38 @@ class IntegrationAnalyzer:
             'q75': float(np.percentile(data, 75))
         }
 
-    def _compute_correlations(self, data_list: List[Union[List, np.ndarray]]) -> List[List[float]]:
-        """Compute correlation matrix between datasets."""
-        # Ensure all arrays have the same length
-        min_length = min(len(data) for data in data_list)
-        trimmed_data = [np.array(data[:min_length]) for data in data_list]
+    def _compute_correlations(
+        self, data_list: List[Union[List, np.ndarray]]
+    ) -> List[List[Optional[float]]]:
+        """Pair each control with the resulting state. Constant data has no correlation."""
+        count = min(len(data) for data in data_list)
+        if count < 2:
+            return [[None for _ in data_list] for _ in data_list]
+        aligned = np.asarray([data[-count:] for data in data_list])
+        # Centering repeated decimals can leave a nonzero rounding residual.
+        # Test equality on the aligned samples before computing their means.
+        constant = np.all(aligned == aligned[:, :1], axis=1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            correlations = np.atleast_2d(np.corrcoef(aligned))
+        correlations[constant, :] = np.nan
+        correlations[:, constant] = np.nan
+        return [[_finite_float(value) for value in row] for row in correlations]
 
-        # Stack arrays properly
-        combined_data = np.column_stack(trimmed_data)
-        corr_matrix = np.corrcoef(combined_data.T)
-        return corr_matrix.tolist()
-
-    def _compute_settling_time(self, error_data: Union[List, np.ndarray],
-                              threshold: float = 0.1) -> float:
-        """Compute settling time for control system."""
-        error_data = np.array(error_data)
-        mean_error = np.mean(error_data)
-
-        # Find first time where error stays within threshold
-        for i in range(len(error_data)):
-            if all(abs(error_data[j] - mean_error) < threshold * abs(mean_error)
-                   for j in range(max(0, i-50), min(len(error_data), i+50))):
-                return float(i * 0.1)  # dt = 0.1
-
-        return float(len(error_data) * 0.1)  # Never settled
+    def _compute_settling_time(
+        self, error_data: Union[List, np.ndarray], time: Union[List, np.ndarray],
+        threshold: float = 0.1
+    ) -> Optional[float]:
+        """First elapsed time after which error stays within the mean's relative band."""
+        errors = _finite_samples("tracking_error", error_data)
+        time = _finite_samples("time", time)
+        if errors.shape != time.shape or np.any(np.diff(time) <= 0):
+            raise ValueError("Expected one strictly increasing timestamp per tracking error")
+        mean_error = np.mean(errors)
+        outside = np.flatnonzero(np.abs(errors - mean_error) > threshold * abs(mean_error))
+        first = outside[-1] + 1 if outside.size else 0
+        if first == len(errors):
+            return None
+        return float(time[first] - time[0])
 
 
 class MultiDomainAnalyzer:
@@ -478,7 +506,10 @@ class MultiDomainAnalyzer:
         steady_state_error = _finite_float(performance.get('steady_state_error'))
         overshoot = _finite_float(performance.get('overshoot'))
         control_effort = _finite_float(performance.get('control_effort'))
-        if steady_state_error is None or overshoot is None:
+        margins = control.get('stability_margins')
+        if (steady_state_error is None or overshoot is None
+                or not isinstance(margins, dict)
+                or margins.get('gain_margin') is None or margins.get('phase_margin') is None):
             return self._insufficient_result(
                 stability_verified=None,
                 margins_satisfied=None,
@@ -496,14 +527,9 @@ class MultiDomainAnalyzer:
             and (control_effort is None or control_effort >= 0)
         )
 
-        margins = control.get('stability_margins')
-        margins_satisfied = (
-            isinstance(margins, dict)
-            and bool(margins)
-            and not any(
-                'unstable' in str(value).lower() or 'negative' in str(value).lower()
-                for value in margins.values()
-            )
+        margins_satisfied = not any(
+            'unstable' in str(value).lower() or 'negative' in str(value).lower()
+            for value in margins.values()
         )
 
         if stability_verified and margins_satisfied:

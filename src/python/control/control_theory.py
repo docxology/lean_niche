@@ -10,6 +10,7 @@ This module provides comprehensive control theory implementations including:
 """
 
 import numpy as np
+from scipy.linalg import solve_continuous_are
 import matplotlib.pyplot as plt
 from typing import Dict, List, Tuple, Optional, Any
 from dataclasses import dataclass
@@ -47,6 +48,16 @@ class PIDController:
         return output
 
 
+def _discrete_plant(omega_n: float, zeta: float, dt: float) -> Tuple[float, float, float]:
+    """Euler coefficients for x″ + 2ζωₙx′ + ωₙ²x = ωₙ²u (unit DC gain).
+
+    Eliminating velocity gives x[k+2] = a1*x[k+1] + a2*x[k] + b0*u[k].
+    """
+    damping = 2 * zeta * omega_n * dt
+    stiffness = (omega_n * dt) ** 2
+    return 2 - damping, -1 + damping - stiffness, stiffness
+
+
 class ControlTheoryAnalyzer:
     """Comprehensive control theory analysis tools."""
 
@@ -63,7 +74,8 @@ class ControlTheoryAnalyzer:
             pid_gains: List of PID gain dictionaries
 
         Returns:
-            List of simulation results for each controller
+            Simulation results for each controller. The settling time is
+            None if the response is still outside the band at the last sample.
         """
         # System parameters
         omega_n = system_params.get('omega_n', 2.0)
@@ -71,17 +83,14 @@ class ControlTheoryAnalyzer:
         dt = system_params.get('dt', 0.01)
         simulation_time = system_params.get('simulation_time', 10.0)
 
-        # Discretize system: x'' + 2ζωₙx' + ωₙ²x = u
-        a1 = 2 - 2*zeta*omega_n*dt
-        a2 = -1 + zeta*omega_n*dt
-        b0 = omega_n**2 * dt**2
+        a1, a2, b0 = _discrete_plant(omega_n, zeta, dt)
 
         print(f"  System: ωₙ = {omega_n}, ζ = {zeta}")
         print(f"  Discrete: a1 = {a1:.4f}, a2 = {a2:.4f}, b0 = {b0:.4f}")
 
         # Simulation setup
-        time_steps = int(simulation_time / dt)
         time = np.arange(0, simulation_time, dt)
+        time_steps = len(time)
 
         # Reference signal (step input)
         reference = np.ones_like(time) * 1.0
@@ -99,14 +108,14 @@ class ControlTheoryAnalyzer:
                 kd=pid_param['kd']
             )
 
-            # Initialize system state
-            x = np.zeros(time_steps + 2)  # x[k], x[k+1], x[k+2]
+            # At rest, x[0] = x[1] = 0. Sample feedback and output at t[k].
+            x = np.zeros(time_steps + 2)
             u = np.zeros(time_steps)
 
             # Simulation loop
             for k in range(time_steps):
                 # Current error
-                error = reference[k] - x[k+1]
+                error = reference[k] - x[k]
 
                 # PID control law
                 u[k] = controller.update(error, dt)
@@ -115,15 +124,16 @@ class ControlTheoryAnalyzer:
                 x[k+2] = a1 * x[k+1] + a2 * x[k] + b0 * u[k]
 
             # Compute performance metrics
-            steady_state_error = abs(reference[-1] - x[-1])
-            settling_time = self._compute_settling_time(x[2:], reference, time, dt)
-            overshoot = (np.max(x) - reference[-1]) / reference[-1] * 100 if np.max(x) > reference[-1] else 0
+            output = x[:time_steps]
+            steady_state_error = abs(reference[-1] - output[-1])
+            settling_time = self._compute_settling_time(output, reference, time)
+            overshoot = max(0.0, (np.max(output) / reference[-1] - 1) * 100)
 
             results.append({
                 'parameters': pid_param,
                 'time': time,
                 'reference': reference,
-                'output': x[2:],  # Skip initial conditions
+                'output': output,
                 'control_signal': u,
                 'steady_state_error': steady_state_error,
                 'settling_time': settling_time,
@@ -146,6 +156,8 @@ class ControlTheoryAnalyzer:
 
         A = system_matrices['A']
         B = system_matrices['B']
+        if B.ndim == 1:
+            B = B[:, None]
         C = system_matrices['C']
 
         print("  📊 System matrices:")
@@ -164,13 +176,10 @@ class ControlTheoryAnalyzer:
         # Controllability analysis
         # Compute controllability matrix
         n = A.shape[0]
-        C_mat = np.zeros((n, n))
-
-        for i in range(n):
-            if i == 0:
-                C_mat[:, i] = B.flatten()
-            else:
-                C_mat[:, i] = A @ C_mat[:, i-1]
+        blocks = [B]
+        for _ in range(1, n):
+            blocks.append(A @ blocks[-1])
+        C_mat = np.hstack(blocks)
 
         controllability_rank = np.linalg.matrix_rank(C_mat)
         is_controllable = controllability_rank == n
@@ -178,17 +187,16 @@ class ControlTheoryAnalyzer:
 
         # Design LQR controller
         Q = np.eye(n) * 10  # State cost matrix
-        R = np.array([[1]])  # Control cost matrix
+        R = np.eye(B.shape[1])  # Unit cost per input
 
         print("  🎯 Designing LQR controller...")
         print(f"    Q = {Q.tolist()}")
         print(f"    R = {R.tolist()}")
 
-        # Solve algebraic Riccati equation (simplified approach)
+        # Continuous-time LQR with negative state feedback u = -Kx.
         try:
-            # Simple approximation for demonstration
-            P = np.eye(n)  # Approximate solution
-            K = np.linalg.inv(R) @ B.T @ P
+            P = solve_continuous_are(A, B, Q, R)
+            K = np.linalg.solve(R, B.T @ P)
             print(f"    LQR gain K = {K.tolist()}")
 
             # Closed-loop eigenvalues
@@ -198,7 +206,7 @@ class ControlTheoryAnalyzer:
             print(f"    Closed-loop eigenvalues: {eigenvalues_cl}")
             print(f"    Closed-loop stability: {'Stable' if is_cl_stable else 'Unstable'}")
 
-        except Exception as e:
+        except (ValueError, np.linalg.LinAlgError) as e:
             print(f"    ⚠️ LQR computation error: {e}")
             K = None
             eigenvalues_cl = None
@@ -216,15 +224,12 @@ class ControlTheoryAnalyzer:
         }
 
     def _compute_settling_time(self, output: np.ndarray, reference: np.ndarray,
-                             time: np.ndarray, threshold: float = 0.02) -> float:
-        """Compute settling time for step response."""
-        for i in range(len(time)):
-            if abs(output[i] - reference[i]) < threshold:
-                # Check if it stays within threshold
-                if all(abs(output[j] - reference[j]) < threshold
-                       for j in range(i, min(i+100, len(time)))):
-                    return time[i]
-        return time[-1]  # Never settled
+                             time: np.ndarray, threshold: float = 0.02) -> Optional[float]:
+        """First sample that stays strictly inside the band through the end."""
+        in_band = np.abs(output - reference) < threshold
+        outside = np.flatnonzero(~in_band)
+        first = outside[-1] + 1 if outside.size else 0
+        return float(time[first]) if first < len(time) else None
 
 
 class StabilityAnalyzer:

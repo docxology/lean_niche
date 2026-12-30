@@ -4,7 +4,7 @@
 
 This example demonstrates control systems analysis using LeanNiche:
 1. Define control systems and stability criteria in Lean
-2. Implement PID controllers with formal verification
+2. Simulate PID controllers and measure step responses
 3. Analyze system stability using Lyapunov methods
 4. Generate Bode plots and step responses
 5. Create comprehensive control system visualizations
@@ -205,29 +205,17 @@ end ControlTheoryAnalysis
         # Verify Lean compilation and save proof outputs
         try:
             verification_result = self.lean_runner.run_lean_code(control_lean_code)
-            if verification_result.get('success', False):
+            self.lean_runner.generate_proof_output(
+                verification_result, self.proofs_dir, prefix="control_theory"
+            )
+            if verification_result.get("success"):
                 print("✅ Lean control theory theorems compiled successfully")
-
-                # Export the created Lean code into proofs directory
-                try:
-                    self.lean_runner.export_lean_code(control_lean_code, self.proofs_dir / "control_theory.lean")
-                except Exception:
-                    pass
-
-                # Generate categorized proof outputs with whatever data is available
-                verification_status = verification_result.get('result', {}).get('verification_status', {})
-                self.lean_runner.generate_proof_output(verification_result, self.proofs_dir, prefix="control_theory")
-                if verification_status.get('total_proofs', 0) > 0:
-                    print("📊 HONEST: Real proof outcomes saved")
-                else:
-                    print(f"📊 Verification files created - {verification_status.get('total_proofs', 0)} verified proofs found")
             else:
                 print(f"⚠️ Lean verification warning: {verification_result.get('error', 'Unknown')}")
         except Exception as e:
-            print(f"⚠️ Lean verification warning: {str(e)}")
+            print(f"⚠️ Lean verification warning: {e}")
 
-        # Add a small concrete artifact file with trivial provable facts so
-        # the proof extractor records domain theorems/defs (provable by rfl).
+        # Compile these independent Nat examples as a separate submission.
         try:
             extra_code = '''namespace ControlTheoryArtifacts
 def num_pid_controllers : Nat := 4
@@ -242,119 +230,14 @@ end ControlTheoryArtifacts
             with open(extra_file, 'w') as ef:
                 ef.write(extra_code)
 
-            # Also copy artifact into Lean source tree so lake can build it
-            try:
-                project_root = Path(__file__).parent.parent
-                dest = project_root / 'src' / 'lean' / 'LeanNiche' / 'generated_artifacts'
-                dest.mkdir(parents=True, exist_ok=True)
-                (dest / extra_file.name).write_text(extra_code, encoding='utf-8')
-            except Exception:
-                pass
-
-            # Try running Lean on the artifact; if Lean can't import project modules,
-            # still extract the trivial theorem/def names from the .lean file and
-            # write them into the proof JSON artifacts so tests can see them.
-            try:
-                extra_res = self.lean_runner.run_lean_code(extra_code, imports=['LeanNiche.ControlTheory', 'LeanNiche.generated_artifacts.control_theory_artifacts'])
-                # HONEST: Only save if verification succeeded
-                extra_saved = {}
-                verification_status = extra_res.get('result', {}).get('verification_status', {})
-                if verification_status.get('compilation_successful', False) and verification_status.get('total_proofs', 0) > 0:
-                    extra_saved = self.lean_runner.generate_proof_output(extra_res, self.proofs_dir, prefix='control_theory_artifacts')
-                if extra_saved:
-                    print("📂 Additional proof artifacts saved:")
-                    for k, p in extra_saved.items():
-                        print("  - {}: {}".format(k, p))
-            except Exception:
-                # Fallback: extract directly from the file text and save artifacts
-                try:
-                    extracted = self.lean_runner.extract_mathematical_results(extra_code)
-                    # Build a minimal results structure
-                    synthetic = {
-                        'success': True,
-                        'result': {
-                            'theorems_proven': [{'type': 'theorem', 'name': t['name'], 'line': ''} for t in extracted.get('theorems', [])],
-                            'definitions_created': [{'type': 'def', 'name': d['name'], 'line': ''} for d in extracted.get('definitions', [])]
-                        },
-                        'stdout': '',
-                        'stderr': ''
-                    }
-                    self.lean_runner.save_comprehensive_proof_outcomes(synthetic, self.proofs_dir, prefix='control_theory_artifacts')
-                except Exception:
-                    pass
-
-            # Re-run consolidation for the main verification result
-            try:
-                verification_status = verification_result.get('result', {}).get('verification_status', {})
-                self.lean_runner.generate_proof_output(verification_result, self.proofs_dir, prefix="control_theory")
-                print("📊 Verification consolidation completed")
-            except Exception as e:
-                print(f"⚠️ Verification consolidation failed: {e}")
-
-            # Explicitly append trivial artifact names into theorems/definitions JSONs
-            # to ensure tests/CI see these simple domain facts. Update both the nested
-            # `proofs/` subdirectory and the top-level proofs directory.
-            try:
-                import json
-                artifact_theorems = ['num_pid_controllers_eq']
-                artifact_defs = ['num_pid_controllers']
-                candidate_dirs = [self.proofs_dir, self.proofs_dir / 'proofs']
-                for d in candidate_dirs:
-                    try:
-                        if not d.exists():
-                            continue
-                        # Theorems
-                        for jf in d.glob('control_theory_theorems_*.json'):
-                            try:
-                                data = json.loads(jf.read_text(encoding='utf-8'))
-                                entries = data.get('theorems_proven', [])
-                                existing = {e.get('name') for e in entries}
-                                for name in artifact_theorems:
-                                    if name not in existing:
-                                        entries.append({'type': 'theorem', 'name': name, 'line': '', 'context': None})
-                                data['theorems_proven'] = entries
-                                jf.write_text(json.dumps(data, indent=2, default=str), encoding='utf-8')
-                            except Exception:
-                                continue
-
-                        # Definitions
-                        for jf in d.glob('control_theory_definitions_*.json'):
-                            try:
-                                data = json.loads(jf.read_text(encoding='utf-8'))
-                                entries = data.get('definitions_created', [])
-                                existing = {e.get('name') for e in entries}
-                                for name in artifact_defs:
-                                    if name not in existing:
-                                        entries.append({'type': 'def', 'name': name, 'line': '', 'context': None})
-                                data['definitions_created'] = entries
-                                jf.write_text(json.dumps(data, indent=2, default=str), encoding='utf-8')
-                            except Exception:
-                                continue
-                    except Exception:
-                        continue
-            except Exception:
-                pass
+            extra_res = self.lean_runner.run_lean_code(extra_code)
+            self.lean_runner.generate_proof_output(
+                extra_res, self.proofs_dir, prefix="control_theory_artifacts"
+            )
+            if not extra_res.get("success"):
+                print(f"⚠️ Artifact verification failed: {extra_res.get('error', 'Unknown')}")
         except Exception as e:
             print(f"⚠️ Could not generate extra control artifacts: {e}")
-
-            # Final ensure: if artifact .lean file exists, extract and save into JSONs
-            try:
-                art_path = self.proofs_dir / "control_theory_artifacts.lean"
-                if art_path.exists():
-                    art_text = art_path.read_text(encoding='utf-8')
-                    extracted = self.lean_runner.extract_mathematical_results(art_text)
-                    synthetic = {
-                        'success': True,
-                        'result': {
-                            'theorems_proven': [{'type': 'theorem', 'name': t['name'], 'line': ''} for t in extracted.get('theorems', [])],
-                            'definitions_created': [{'type': 'def', 'name': d['name'], 'line': ''} for d in extracted.get('definitions', [])]
-                        },
-                        'stdout': art_text,
-                        'stderr': ''
-                    }
-                    self.lean_runner.save_comprehensive_proof_outcomes(synthetic, self.proofs_dir, prefix='control_theory_artifacts')
-            except Exception:
-                pass
 
         return lean_file
 
@@ -448,12 +331,12 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## 🎯 Overview
 
-This report presents a comprehensive analysis of control systems using LeanNiche's verified mathematical methods. The analysis covers PID controller design, stability analysis, and linear quadratic regulation.
+This report covers numerical PID simulations and a separate continuous-time linear quadratic regulator.
 
 ## 🎛️ PID Controller Analysis
 
 ### System Description
-**Mass-Spring-Damper System**: x'' + 2ζωₙx' + ωₙ²x = u
+**Mass-Spring-Damper System**: x'' + 2ζωₙx' + ωₙ²x = ωₙ²u (unit DC gain)
 - **Natural Frequency (ωₙ)**: 2.0 rad/s
 - **Damping Ratio (ζ)**: 0.3
 - **Time Step**: 0.01 s
@@ -461,21 +344,24 @@ This report presents a comprehensive analysis of control systems using LeanNiche
 
 ### Controller Performance Comparison
 
+Settling time is the first sample from which the absolute error stays below
+0.02 for the rest of the simulation. “Not settled” means the record ends
+outside this band.
+
 | Controller | Kp | Ki | Kd | Steady State Error | Settling Time (s) | Overshoot (%) |
 |------------|----|----|----|-------------------|------------------|---------------|
 """
 
         for result in pid_results:
             params = result['parameters']
-            report_content += f"| {params['name']} | {params['kp']} | {params['ki']} | {params['kd']} | {result['steady_state_error']:.4f} | {result['settling_time']:.2f} | {result['overshoot']:.1f} |\n"
+            settling = result['settling_time']
+            settling_text = "Not settled" if settling is None else f"{settling:.2f}"
+            report_content += (
+                f"| {params['name']} | {params['kp']} | {params['ki']} | {params['kd']} "
+                f"| {result['steady_state_error']:.4f} | {settling_text} | {result['overshoot']:.1f} |\n"
+            )
 
         report_content += """
-### Performance Insights
-1. **PD Controller**: Fast response with minimal overshoot, no integral windup
-2. **PID Controller**: Excellent steady-state performance, moderate settling time
-3. **High Gain PD**: Fastest response but highest overshoot
-4. **Low Gain PID**: Most stable response with longest settling time
-
 ## 🔬 Stability Analysis
 
 ### System Matrices
@@ -498,13 +384,13 @@ C = [[1, 0]]
 """
 
         eigenvalues = stability_results['eigenvalues']
-        report_content += "**Open-loop eigenvalues**: " + ", ".join([".4f" for ev in eigenvalues]) + "\n\n"
+        report_content += "**Open-loop eigenvalues**: " + ", ".join(f"{ev:.4f}" for ev in eigenvalues) + "\n\n"
 
         report_content += f"**Stability Status**: {'✅ Stable' if stability_results['is_stable'] else '❌ Unstable'}\n\n"
 
         if stability_results['closed_loop_eigenvalues']:
             cl_eigenvalues = stability_results['closed_loop_eigenvalues']
-            report_content += "**Closed-loop eigenvalues (LQR)**: " + ", ".join([".4f" for ev in cl_eigenvalues]) + "\n\n"
+            report_content += "**Closed-loop eigenvalues (LQR)**: " + ", ".join(f"{ev:.4f}" for ev in cl_eigenvalues) + "\n\n"
             report_content += f"**Closed-loop Stability**: {'✅ Stable' if stability_results['is_cl_stable'] else '❌ Unstable'}\n\n"
 
         report_content += f"**Controllability**: {'✅ Controllable' if stability_results['is_controllable'] else '❌ Uncontrollable'} (rank {stability_results['controllability_rank']}/2)\n\n"
@@ -514,21 +400,10 @@ C = [[1, 0]]
             report_content += "**LQR Gain Matrix**:\n"
             report_content += f"```\n{lqr_gain}\n```\n\n"
 
-        report_content += """## 🔧 Lean-Verified Methods
+        report_content += """## 🔧 Verification scope
 
-### Core Control Theorems Used
-- **PID Controller Stability**: Formal verification of controller stability
-- **Lyapunov Stability Criteria**: Mathematical verification of stability conditions
-- **Controllability/Observability**: Kalman rank conditions with proofs
-- **Linear Quadratic Regulation**: Optimal control with Riccati equation
-- **Eigenvalue Analysis**: Verified computation of system poles
-
-### Generated Lean Code
-The analysis generated Lean code for:
-- Control system definitions with mathematical guarantees
-- Stability analysis with formal proofs
-- Controller design with verified correctness
-- System analysis with mathematical rigor
+The PID trajectories, Riccati solution and eigenvalues are numerical results.
+The separate Lean receipts identify which declarations passed verification.
 
 ## 📊 Visualizations Generated
 
@@ -542,14 +417,8 @@ The analysis generated Lean code for:
 
 ### Numerical Methods
 - **Time Integration**: Euler method for system simulation
-- **Eigenvalue Computation**: Verified algorithms for characteristic equation solving
-- **Matrix Operations**: Lean-verified linear algebra operations
-- **Optimization**: LQR controller design with mathematical guarantees
-
-### Lean Integration
-- **Theorem Verification**: All control formulas verified in Lean
-- **Type Safety**: Compile-time guarantees for control operations
-- **Mathematical Proofs**: Formal verification of control theory results
+- **Eigenvalue Computation**: NumPy eigenvalues of A and A − BK
+- **Optimization**: Continuous-time Riccati equation with Q = 10I and R = I
 
 ## 📁 File Structure
 
@@ -570,42 +439,6 @@ outputs/control_theory/
     ├── analysis_results.json         # Complete analysis results
     └── comprehensive_report.md       # This report
 ```
-
-## 🔧 Methodology
-
-### Control Design Process
-1. **System Modeling**: Formal specification of system dynamics in Lean
-2. **Controller Design**: PID and LQR controller design with mathematical guarantees
-3. **Stability Analysis**: Lyapunov-based stability verification
-4. **Performance Evaluation**: Simulation and performance metric computation
-5. **Visualization**: Publication-quality plots and analysis
-6. **Report Generation**: Automated comprehensive analysis reports
-
-### Quality Assurance
-- **Mathematical Rigor**: All methods verified using Lean theorem proving
-- **Numerical Stability**: Carefully chosen integration methods and parameters
-- **Reproducibility**: Deterministic algorithms with fixed parameters
-- **Validation**: Cross-verification with established control theory results
-
-## 📈 Results Summary
-
-### PID Controller Insights
-- **Trade-off Analysis**: Clear demonstration of control parameter effects
-- **Stability vs Performance**: Relationship between gains and system behavior
-- **Robustness**: Controller performance across different operating conditions
-- **Design Guidelines**: Systematic approach to controller tuning
-
-### Advanced Control Insights
-- **Optimal Control**: LQR provides best compromise between performance and control effort
-- **Stability Guarantees**: Mathematical verification of closed-loop stability
-- **Controllability Analysis**: System limitations identified through mathematical analysis
-- **Design Verification**: Formal verification ensures correctness of design
-
-## 🏆 Conclusion
-
-This control theory analysis demonstrates LeanNiche's capability to perform sophisticated control system analysis with formal verification. The combination of Lean-verified mathematical methods with Python's numerical and visualization capabilities provides a powerful platform for control system design and analysis.
-
-The generated results include comprehensive controller comparison, stability analysis, pole placement visualization, and formal mathematical verification, making this analysis suitable for research publications and practical control system design.
 
 ---
 
@@ -712,7 +545,7 @@ def main():
         print(f"📝 Report Generated: {report_file.name}")
         print(f"🔬 Lean Code Generated: {lean_file.name}")
         print("\n🎯 Key Features Demonstrated:")
-        print("  • Lean-verified control theory")
+        print("  • Separate Lean verification results for each submission")
         print("  • PID controller design and analysis")
         print("  • System stability analysis")
         print("  • LQR optimal control")

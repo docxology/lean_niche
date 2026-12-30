@@ -1,7 +1,10 @@
 """Regression tests for scripts/verify_lean_proofs.py."""
 
 import importlib.util
+import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -64,3 +67,31 @@ def test_project_import_resolves_through_lake_environment(verifier, tmp_path):
     assert result["success"] is True, result.get("stderr") or result.get("error")
     assert result["has_admissions"] is False
     assert [theorem["name"] for theorem in result["theorems_proven"]] == ["uses_basic"]
+
+
+@pytest.mark.parametrize(
+    ("proof", "exit_code", "compiled", "admitted"),
+    [
+        ("rfl", 0, True, False),
+        ("by sorry", 1, True, True),
+        ("by exact False", 1, False, False),
+    ],
+)
+def test_cli_exit_matches_written_receipt(tmp_path, proof, exit_code, compiled, admitted):
+    source = tmp_path / "witness.lean"
+    source.write_text(f"theorem witness : (1 : Nat) = 1 := {proof}\n")
+    process = subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), str(source), "case"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert process.returncode == exit_code, process.stdout + process.stderr
+    (report,) = tmp_path.glob("case_theorems_*.json")
+    result = json.loads(report.read_text())
+    assert result["success"] is (exit_code == 0)
+    assert result["verification_status"]["compilation_successful"] is compiled
+    assert result["has_admissions"] is admitted
+    assert [t["name"] for t in result["theorems_proven"]] == (
+        ["witness"] if exit_code == 0 else []
+    )

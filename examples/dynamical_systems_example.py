@@ -169,29 +169,18 @@ end DynamicalSystemsAnalysis
         # Verify Lean compilation and save proof outputs
         try:
             verification_result = self.lean_runner.run_lean_code(dynamical_lean_code)
-            saved_outputs = {}
-            if verification_result.get('success', False):
-                print("✅ Lean dynamical systems theorems compiled successfully")
-
-                # Export lean code file
-                self.lean_runner.export_lean_code(dynamical_lean_code, self.proofs_dir / "dynamical_systems_theory.lean")
-
-                # Save proof outputs and summaries
-                # HONEST: Check if verification actually succeeded
-                verification_status = verification_result.get('result', {}).get('verification_status', {})
-                if verification_status.get('compilation_successful', False) and verification_status.get('total_proofs', 0) > 0:
-                    saved_outputs = self.lean_runner.generate_proof_output(verification_result, self.proofs_dir, prefix="dynamical_systems")
-                    print("📂 HONEST: Real proofs verified and saved")
-                else:
-                    print(f"⚠️  HONEST VERIFICATION: No real proofs - {verification_status.get('total_proofs', 0)} verified")
-                    saved_outputs = {}
-                print(f"📊 Proof outcomes saved: {', '.join(p.name for p in saved_outputs.values())}")
+            # Retain this draft's failure as well as any successful receipt.
+            self.lean_runner.generate_proof_output(
+                verification_result, self.proofs_dir, prefix="dynamical_systems_theory"
+            )
+            if verification_result.get("success"):
+                print("✅ Lean dynamical systems submission accepted")
             else:
                 print(f"⚠️ Lean verification warning: {verification_result.get('error', 'Unknown')}")
         except Exception as e:
             print(f"⚠️ Lean verification warning: {str(e)}")
 
-        # Generate small concrete artifacts for parser (trivial proofs)
+        # These Nat identities have their own submission and receipt.
         try:
             artifact_code = '''namespace DynamicalArtifacts
 def num_parameters : Nat := 3
@@ -320,19 +309,15 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## 🎯 Overview
 
-This report presents a comprehensive analysis of dynamical systems using LeanNiche's verified mathematical methods. The analysis covers logistic map bifurcation analysis, chaos detection, and nonlinear oscillator dynamics.
+The logistic map and nonlinear oscillator results below come from numerical
+simulations. The Lean submissions are checked separately.
 
 ## 🧮 Logistic Map Analysis
 
 ### Bifurcation Analysis
 - **Parameter Range**: r ∈ [2.5, 4.0]
 - **Analysis Points**: {len(logistic_results.get('bifurcation_data', []))} parameter values
-- **Chaos Detection**: {chaos_count} chaotic regions ({chaos_percentage:.1f}% of parameter space)
-
-### Key Findings
-- **Period-Doubling Cascade**: Observed from period 1 to chaos around r ≈ 3.57
-- **Chaos Onset**: Positive Lyapunov exponents detected for r > 3.57
-- **Windows of Stability**: Intermittent stable regions within chaotic parameter space
+- **Chaos Detection**: {chaos_count} sampled parameters above the exponent threshold ({chaos_percentage:.1f}% of samples)
 
 ## ⚡ Nonlinear Oscillator Analysis
 
@@ -340,7 +325,7 @@ This report presents a comprehensive analysis of dynamical systems using LeanNic
 **Nonlinear Oscillator**: dx/dt = y, dy/dt = -x - x³ - 0.1y
 
 ### Trajectory Analysis
-| Initial Condition | Final State | Energy Conservation | Period |
+| Initial Condition | Final State | Energy Change (%) | Estimated Period (s) |
 |------------------|--------------|-------------------|---------|
 """
 
@@ -349,35 +334,29 @@ This report presents a comprehensive analysis of dynamical systems using LeanNic
             final_state = trajectory_data['trajectory'][-1]
             initial_energy = trajectory_data['energy'][0]
             final_energy = trajectory_data['energy'][-1]
-            energy_error = abs(final_energy - initial_energy) / abs(initial_energy) * 100
+            change = (f"{100 * (final_energy - initial_energy) / abs(initial_energy):.2f}"
+                      if initial_energy else "N/A")
 
-            # Simple period estimation (looking for return to initial region)
-            trajectory = trajectory_data['trajectory']
-            distances = np.sqrt(np.sum((trajectory - trajectory[0])**2, axis=1))
-            close_indices = np.where(distances < 0.1)[0]
-            if len(close_indices) > 1:
-                period_estimate = (close_indices[1] - close_indices[0]) * 0.01  # dt = 0.01
-                period_str = ".2f"
-            else:
-                period_str = "Not periodic"
+            # A return requires first leaving the initial neighborhood. Use
+            # the measured time grid, including for non-default sample rates.
+            trajectory = trajectory_data["trajectory"]
+            times = trajectory_data["time"]
+            near = np.linalg.norm(trajectory - trajectory[0], axis=1) < 0.1
+            returns = np.flatnonzero(~near[:-1] & near[1:]) + 1
+            period_str = f"{times[returns[0]] - times[0]:.2f}" if returns.size else "Not observed"
 
-            report_content += f"|{ic[0]:.2f}|{ic[1]:.2f}|{final_state[0]:.2f}|{final_state[1]:.2f}|{energy_error:.2e}|{period_str}|\n"
+            report_content += (
+                f"| ({ic[0]:.2f}, {ic[1]:.2f}) | ({final_state[0]:.2f}, {final_state[1]:.2f}) "
+                f"| {change} | {period_str} |\n"
+            )
 
         report_content += """
-## 🔬 Lean-Verified Methods
+## 🔬 Verification scope
 
-### Core Theorems Used
-- **Lyapunov Stability Theorem**: Formal verification of stability conditions
-- **Fixed Point Analysis**: Verified computation of equilibrium points
-- **Bifurcation Theory**: Mathematical analysis of parameter-dependent behavior
-- **Chaos Detection**: Lyapunov exponent computation with formal guarantees
-
-### Generated Lean Code
-The analysis generated Lean code for:
-- Dynamical system definitions with mathematical guarantees
-- Lyapunov function construction and verification
-- Stability analysis with formal proofs
-- Chaos detection algorithms with verified correctness
+The oscillator trajectories and chaos estimates are numerical diagnostics.
+The separate dynamical systems draft contains admissions. Its declarations
+cannot establish stability or chaos. Each Lean receipt covers only its own
+submission, including the separate natural-number identities.
 
 ## 📊 Visualizations Generated
 
@@ -388,7 +367,7 @@ The analysis generated Lean code for:
 
 ### Nonlinear Oscillator Analysis
 - **Phase Portraits**: State space trajectories for different initial conditions
-- **Energy Conservation**: Verification of physical conservation laws
+- **Mechanical Energy**: Variation over the simulated trajectory
 - **Time Series**: Temporal evolution of system variables
 
 ## 🎯 Technical Implementation
@@ -397,12 +376,6 @@ The analysis generated Lean code for:
 - **Integration**: Euler method for trajectory computation
 - **Lyapunov Exponents**: Direct computation from derivative information
 - **Bifurcation Analysis**: Systematic parameter space exploration
-- **Stability Analysis**: Eigenvalue computation for linearized systems
-
-### Lean Integration
-- **Theorem Verification**: All mathematical formulas verified in Lean
-- **Type Safety**: Compile-time guarantees for numerical operations
-- **Formal Proofs**: Mathematical verification of analysis methods
 
 ## 📁 File Structure
 
@@ -425,39 +398,12 @@ outputs/dynamical_systems/
     └── comprehensive_report.md          # This report
 ```
 
-## 🔧 Methodology
-
-### Analysis Pipeline
-1. **System Definition**: Formal specification in Lean with mathematical guarantees
-2. **Numerical Simulation**: High-precision trajectory computation
-3. **Stability Analysis**: Lyapunov function construction and verification
-4. **Chaos Detection**: Lyapunov exponent computation and interpretation
-5. **Visualization**: Publication-quality plots and diagrams
-6. **Report Generation**: Automated comprehensive analysis reports
-
-### Quality Assurance
-- **Mathematical Rigor**: All methods verified using Lean theorem proving
-- **Numerical Stability**: Carefully chosen integration methods and parameters
-- **Reproducibility**: Fixed random seeds and deterministic algorithms
-- **Validation**: Cross-verification with known analytical results
-
-## 📈 Results Summary
-
-### Logistic Map Insights
-- **Period-Doubling Route to Chaos**: Clear demonstration of Feigenbaum's universality
-- **Chaos Boundary**: Sharp transition at r ≈ 3.57 with positive Lyapunov exponents
-- **Complex Dynamics**: Rich structure with periodic windows and chaotic regions
+## 📈 Interpreting the results
 
 ### Nonlinear Oscillator Insights
-- **Energy Conservation**: Excellent conservation properties (< 0.01% energy drift)
-- **Stable Limit Cycles**: All trajectories converge to stable periodic orbits
-- **Robust Dynamics**: System behavior consistent across different initial conditions
-
-## 🏆 Conclusion
-
-This dynamical systems analysis demonstrates LeanNiche's capability to perform sophisticated mathematical analysis with formal verification. The combination of Lean-verified mathematical methods with Python's numerical and visualization capabilities provides a powerful platform for dynamical systems research.
-
-The generated results include comprehensive bifurcation analysis, chaos detection, phase portraits, and formal mathematical verification, making this analysis suitable for research publications and advanced study.
+The table shows the signed change in mechanical energy. Damping dissipates energy,
+and Euler integration introduces numerical drift. The period estimate measures
+the first return within 0.1 of the initial state after leaving that neighborhood.
 
 ---
 
@@ -564,11 +510,11 @@ def main():
         print(f"📝 Report Generated: {report_file.name}")
         print(f"🔬 Lean Code Generated: {lean_file.name}")
         print("\n🎯 Key Features Demonstrated:")
-        print("  • Lean-verified dynamical systems theory")
+        print("  • Separate Lean submission results")
         print("  • Bifurcation analysis and chaos detection")
-        print("  • Lyapunov stability analysis")
+        print("  • Numerical Lyapunov exponent estimates")
         print("  • Phase portrait visualization")
-        print("  • Energy conservation verification")
+        print("  • Mechanical energy change")
 
     except Exception as e:
         print(f"❌ Error during execution: {e}")

@@ -169,6 +169,24 @@ class MathematicalVisualizer:
         return fig
 
     # Domain-specific visualization methods
+    @staticmethod
+    def _plot_settling_times(axis: plt.Axes, names: List[str],
+                             times: List[Optional[float]]) -> None:
+        """Keep each controller's position, drawing bars only for observed times."""
+        for index, value in enumerate(times):
+            if value is None:
+                axis.text(index, 0.05, "Not settled", ha="center", va="bottom",
+                          transform=axis.get_xaxis_transform())
+            else:
+                axis.bar(index, value, alpha=0.7, color="blue")
+        axis.set_xticks(range(len(names)), names, rotation=45)
+        if names:
+            axis.set_xlim(-0.5, len(names) - 0.5)
+        if all(value is None for value in times):
+            axis.set_yticks([])
+        axis.set_title("Settling Time Comparison")
+        axis.set_ylabel("Time (s)")
+
     def create_control_visualizations(self, pid_results: List[Dict[str, Any]],
                                     stability_results: Dict[str, Any],
                                     output_dir: Path) -> None:
@@ -191,16 +209,13 @@ class MathematicalVisualizer:
 
         for result in pid_results:
             controller_names.append(result['parameters']['name'])
-            settling_times.append(result.get('settling_time', 0))
+            settling_times.append(result.get('settling_time'))
             steady_state_errors.append(result.get('steady_state_error', 0))
             overshoots.append(result.get('overshoot', 0))
             control_efforts.append(float(np.sum(np.square(result['control_signal']))))
 
         # Performance metrics comparison
-        axes[0, 0].bar(controller_names, settling_times, alpha=0.7, color='blue')
-        axes[0, 0].set_title('Settling Time Comparison')
-        axes[0, 0].set_ylabel('Time (s)')
-        axes[0, 0].tick_params(axis='x', rotation=45)
+        self._plot_settling_times(axes[0, 0], controller_names, settling_times)
 
         axes[0, 1].bar(controller_names, steady_state_errors, alpha=0.7, color='green')
         axes[0, 1].set_title('Steady State Error')
@@ -617,22 +632,18 @@ class MathematicalVisualizer:
             if 'speed' in simulation_data.get('derived_metrics', {}):
                 speed = simulation_data['derived_metrics']['speed']
                 axes[0, 1].plot(time, speed, 'g-', linewidth=2)
-                axes[0, 1].axhline(y=5.0, color='red', linestyle='--', alpha=0.7, label='Speed Limit')
                 axes[0, 1].set_xlabel('Time (s)')
                 axes[0, 1].set_ylabel('Speed (m/s)')
                 axes[0, 1].set_title('Speed Profile')
-                axes[0, 1].legend()
                 axes[0, 1].grid(True, alpha=0.3)
 
             # Tracking error
             if 'tracking_error' in simulation_data.get('derived_metrics', {}):
                 tracking_error = simulation_data['derived_metrics']['tracking_error']
                 axes[1, 0].plot(time, tracking_error, 'r-', linewidth=2)
-                axes[1, 0].axhline(y=0.1, color='orange', linestyle='--', alpha=0.7, label='Error Threshold')
                 axes[1, 0].set_xlabel('Time (s)')
                 axes[1, 0].set_ylabel('Tracking Error (m)')
                 axes[1, 0].set_title('Tracking Error Over Time')
-                axes[1, 0].legend()
                 axes[1, 0].grid(True, alpha=0.3)
 
             # Control effort
@@ -695,19 +706,23 @@ class MathematicalVisualizer:
                            xticklabels=variables, yticklabels=variables, ax=axes[1, 0])
                 axes[1, 0].set_title('Variable Correlation Matrix')
 
-            # System assessment
-            axes[1, 1].axis('off')
-            axes[1, 1].text(0.5, 0.8, 'System Assessment:', transform=axes[1, 1].transAxes,
-                           fontsize=14, ha='center', va='center', fontweight='bold')
-            axes[1, 1].text(0.5, 0.6, '✅ Stable Operation', transform=axes[1, 1].transAxes,
-                           fontsize=12, ha='center', va='center')
-            axes[1, 1].text(0.5, 0.5, '✅ Controllable', transform=axes[1, 1].transAxes,
-                           fontsize=12, ha='center', va='center')
-            axes[1, 1].text(0.5, 0.4, '✅ Good Tracking', transform=axes[1, 1].transAxes,
-                           fontsize=12, ha='center', va='center')
-            axes[1, 1].text(0.5, 0.3, '✅ Safe Performance', transform=axes[1, 1].transAxes,
-                           fontsize=12, ha='center', va='center')
-            axes[1, 1].set_title('System Assessment')
+            # Use the same measurements and assessment fields as the vehicle report.
+            rms = analysis_results.get('simulation_metadata', {}).get('rms_tracking_error')
+            stability = analysis_results.get('dynamical_analysis', {}).get('stability_analysis', {})
+            overall = analysis_results.get('integration_analysis', {}).get('overall_system', {})
+            observations = {
+                'RMS Tracking Error': f'{rms:.3f} m' if rms is not None else None,
+                'Stability': stability.get('stability_type'),
+                'Safety Properties': overall.get('safety_properties'),
+                'Design Specifications': overall.get('performance_metrics'),
+            }
+            assessment = axes[1, 1]
+            assessment.axis('off')
+            assessment.set_title('Simulation Results')
+            for index, (label, value) in enumerate(observations.items()):
+                display = 'Not evaluated' if value is None else value
+                assessment.text(0.5, 0.8 - index * 0.15, f'{label}: {display}',
+                                transform=assessment.transAxes, fontsize=12, ha='center', va='center')
 
             # Performance summary
             axes[1, 2].axis('off')

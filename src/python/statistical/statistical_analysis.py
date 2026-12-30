@@ -174,6 +174,7 @@ class StatisticalAnalyzer:
                 # Paired t-test analysis
                 before = dataset['data']['before']
                 after = dataset['data']['after']
+                difference = np.subtract(after, before)
 
                 analysis_results[name] = {
                     'dataset_info': dataset,
@@ -181,9 +182,9 @@ class StatisticalAnalyzer:
                     'sample_size': len(before),
                     'before_stats': self._compute_basic_stats(before),
                     'after_stats': self._compute_basic_stats(after),
-                    'difference': (after - before).tolist(),
-                    'effect_size': float(np.mean(after - before) / np.std(after - before)),
-                    'confidence_interval': self._compute_confidence_interval(after - before)
+                    'difference': difference.tolist(),
+                    'effect_size': float(np.mean(difference) / np.std(difference)),
+                    'confidence_interval': self._compute_confidence_interval(difference)
                 }
             else:
                 # Standard statistical analysis
@@ -216,19 +217,16 @@ class StatisticalAnalyzer:
 
     def _compute_confidence_interval(self, data: Union[List, np.ndarray],
                                    confidence: float = 0.95) -> Dict[str, Any]:
-        """Compute confidence interval using t-distribution."""
-        data = np.array(data)
+        """Two-sided Student t interval for a mean, with n - 1 degrees of freedom."""
+        if not 0 < confidence < 1:
+            raise ValueError("confidence must be between 0 and 1")
+        data = np.asarray(data)
         n = len(data)
+        if n < 2:
+            raise ValueError("A confidence interval requires at least two observations")
         mean = np.mean(data)
-        std = np.std(data, ddof=1)
-        se = std / np.sqrt(n)
-
-        # t-score for 95% confidence with n-1 degrees of freedom
-        if n > 1:
-            t_score = 1.96  # Approximation for large n
-        else:
-            t_score = 0
-
+        se = np.std(data, ddof=1) / np.sqrt(n)
+        t_score = stats.t.isf((1 - confidence) / 2, df=n - 1)
         margin = t_score * se
         return {
             'lower': float(mean - margin),

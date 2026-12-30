@@ -5,8 +5,7 @@
 **Generated artifacts**: lake-manifest.json, outputs/*/
 **Key scripts**: scripts/build.sh, scripts/verify_lean_proofs.py, main.py
 **Mixed language boundaries**: Lean src/lean/, Python src/python/, LaTeX src/latex/
-**Testing**: src/tests/ with Lean TestSuite.lean and Python pytest suite
-**Docker**: Available via Makefile targets
+**Testing**: Lean TestSuite.lean and pytest suites in src/tests/ and tests/
 
 Run verification from the repository root after preparing the Lean compiler
 from [lean-toolchain](lean-toolchain) and the locked Python 3.13 environment:
@@ -15,7 +14,7 @@ from [lean-toolchain](lean-toolchain) and the locked Python 3.13 environment:
 uv sync --locked --python 3.13
 lake --wfail build
 lake exe test_suite
-uv run --no-sync --python 3.13 python -m pytest src/tests/python/
+uv run --no-sync --python 3.13 python -m pytest
 ```
 
 The [deployment guide](docs/deployment.md) covers compiler setup and the
