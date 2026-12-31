@@ -11,6 +11,9 @@ Run `make docs` to generate source-file and line counts in
 text. The maintained documentation index and examples are authored under
 `docs/`.
 
+See [Documentation tools](verification.md#documentation-tools) to verify the
+optional Sphinx environment on Python 3.13 or newer.
+
 ## Hosted workflow history
 
 The latest completed full Lean CI run at the December 3, 2026 review was
