@@ -484,7 +484,6 @@ def main():
             else:
                 print(f"⚠️  HONEST VERIFICATION: No proofs verified - {run_result.get('error', 'compilation failed')}")
                 # Save the honest failure result
-                import json
                 failure_file = proofs_dir / "statistical_analysis_verification_failure.json"
                 with open(failure_file, 'w') as f:
                     json.dump(run_result, f, indent=2)
