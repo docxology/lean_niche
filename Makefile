@@ -52,17 +52,17 @@ analyze:
 
 # Visualization
 viz:
-	source venv/bin/activate && lean-niche-viz
+	. venv/bin/activate && lean-niche-viz
 
 # Install dependencies
 install-deps:
 	lake update
-	source venv/bin/activate && uv sync
+	. venv/bin/activate && uv sync
 
 # Update dependencies
 update-deps:
 	lake update
-	source venv/bin/activate && uv sync
+	. venv/bin/activate && uv sync
 
 # Run main environment
 run:
@@ -75,13 +75,13 @@ notebook:
 
 # Format code
 format:
-	source venv/bin/activate && black src/python/
-	source venv/bin/activate && isort src/python/
+	. venv/bin/activate && black src/python/
+	. venv/bin/activate && isort src/python/
 
 # Lint code
 lint:
-	source venv/bin/activate && flake8 src/python/
-	source venv/bin/activate && mypy src/python/
+	. venv/bin/activate && flake8 src/python/
+	. venv/bin/activate && mypy src/python/
 
 # Quick development cycle
 dev: clean build test
@@ -91,15 +91,15 @@ prod: build
 
 # Install for development
 install-dev: install-deps
-	source venv/bin/activate && uv pip install -e .[dev]
+	. venv/bin/activate && uv pip install -e .[dev]
 
 # Create distribution
 dist:
-	source venv/bin/activate && python -m build
+	. venv/bin/activate && python -m build
 
 # Publish to PyPI (use with caution)
 publish:
-	source venv/bin/activate && python -m twine upload dist/*
+	. venv/bin/activate && python -m twine upload dist/*
 
 # Performance profiling
 profile:
@@ -112,7 +112,7 @@ memory-check:
 	/usr/bin/time -v lake build 2>&1 | grep -E "(Maximum resident|User time|System time)"
 	@echo ""
 	@echo "Python memory usage:"
-	source venv/bin/activate && python -c "import psutil; import os; process = psutil.Process(os.getpid()); print(f'Current memory usage: {process.memory_info().rss / 1024 / 1024:.1f} MB')"
+	. venv/bin/activate && python -c "import psutil; import os; process = psutil.Process(os.getpid()); print(f'Current memory usage: {process.memory_info().rss / 1024 / 1024:.1f} MB')"
 
 # Help for specific modules
 help-basic:
