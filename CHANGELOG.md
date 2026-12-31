@@ -6,6 +6,12 @@ All notable changes to `lean_niche` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Move Sphinx and its extensions into a Python 3.13+ documentation group with
+  Docutils 0.23.2. Keep Python 3.11 package support and the existing Python 3.12
+  manuscript validation job.
+
 ## [2026.12.30] (planned)
 
 ### Changed
