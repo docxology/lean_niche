@@ -38,3 +38,5 @@ jobs:
           uv sync --locked --only-group docs --python 3.13
           uv run --no-sync --python 3.13 python -m sphinx --version
           uv run --no-sync --python 3.13 python -c "import docutils, myst_parser, sphinx_autodoc_typehints, sphinx_gallery, sphinx_rtd_theme"
+      - name: Verify unsupported manuscript formats fail before writing
+        run: python -m unittest discover -s tests -p test_manuscript_cli.py -v
